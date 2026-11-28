@@ -596,7 +596,7 @@ The following features are planned for future versions:
 ### Prerequisites
 
 - MySQL database server
-- Python 3.8+
+- Python 3.10+
 - Required Python packages (see `requirements.txt`)
 
 ### Setup
