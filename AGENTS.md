@@ -1,7 +1,7 @@
 # Project Guidelines
 
 ## Code Style
-- **Python 3.8+** — use `from typing import Optional, List, Dict, Tuple` (not PEP 585 built-ins like `list[str]`)
+- **Python 3.10+** — use `from typing import Optional, List, Dict, Tuple` (not PEP 585 built-ins like `list[str]`)
 - **PEP 8** — follow manually, no linter or formatter configured
 - **Type hints & Docstrings** — required on all public functions/classes
 - **Naming**: Classes: `PascalCase`, Functions/methods: `snake_case`, Constants: `UPPER_SNAKE_CASE`, Private: `_prefix`.

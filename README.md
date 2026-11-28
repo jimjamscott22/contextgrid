@@ -91,7 +91,7 @@ The server **refuses to start** when `API_HOST` is non-loopback and `API_TOKEN` 
 
 ### Prerequisites
 
-- [uv](https://docs.astral.sh/uv/) (manages Python 3.8+ and dependencies)
+- [uv](https://docs.astral.sh/uv/) (manages Python 3.10+ and dependencies)
 - MySQL 8.0+ or MariaDB
 - Node.js 24.15+ within Node 24, or another version supported by the frontend dependencies, plus npm (only for the React SPA)
 

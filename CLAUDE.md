@@ -89,7 +89,7 @@ Copy `.env.example` → `.env`:
 
 ## Code Style
 
-- **Python 3.8+**: use `from typing import Optional, List, Dict` — not PEP 585 `list[str]`
+- **Python 3.10+**: use `from typing import Optional, List, Dict` — not PEP 585 `list[str]`
 - Type hints + docstrings required on all public functions/classes
 - CLI handlers: `cmd_<name>(args) -> int`, return `0` success / `1` error; stdout for output, stderr for errors
 - Pydantic models inherit from `ProjectBase`; use `Field(pattern=...)` for enum strings

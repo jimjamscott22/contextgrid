@@ -33,7 +33,10 @@ const projectSchema = z.object({
   progress: z.coerce.number().int().min(0).max(100),
 });
 
-export type ProjectFormValues = z.infer<typeof projectSchema>;
+/** Raw form field values, before zod parsing (e.g. `progress` is not yet coerced). */
+type ProjectFormInput = z.input<typeof projectSchema>;
+/** Parsed, validated values handed to the submit handler. */
+export type ProjectFormValues = z.output<typeof projectSchema>;
 
 interface ProjectFormProps {
   defaultValues?: Partial<ProjectFormValues>;
@@ -57,7 +60,7 @@ export function ProjectForm({
   const groupNames = Array.from(new Set(
     (data?.projects ?? []).map((p) => p.project_group?.trim()).filter((g): g is string => Boolean(g))
   )).sort((a, b) => a.localeCompare(b));
-  const form = useForm<ProjectFormValues>({
+  const form = useForm<ProjectFormInput, unknown, ProjectFormValues>({
     resolver: zodResolver(projectSchema),
     defaultValues: {
       name: "",
