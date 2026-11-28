@@ -10,7 +10,10 @@ without any network access.
 import json
 import re
 import sys
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import quote
+
+import httpx
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -350,3 +353,197 @@ def derive_package_manager(paths: List[str]) -> Optional[str]:
     if any(_basename(p) == "requirements.txt" for p in shallow):
         return "pip"
     return None
+
+
+# =========================
+# GitHub fetch
+# =========================
+
+GITHUB_API_BASE = "https://api.github.com"
+_GITHUB_TIMEOUT = 15.0
+_JSON_ACCEPT = "application/vnd.github+json"
+_RAW_ACCEPT = "application/vnd.github.raw"
+
+
+class GitHubError(Exception):
+    """
+    A GitHub failure translated into the response our API should return.
+
+    ``status_code`` is the HTTP status for *our* response (not GitHub's) and
+    ``detail`` is a human-readable message that never contains the token.
+    """
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def _headers(token: Optional[str], accept: str = _JSON_ACCEPT) -> Dict[str, str]:
+    """Request headers for the GitHub REST API."""
+    headers = {
+        "Accept": accept,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "contextgrid",  # GitHub rejects requests without one
+    }
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    return headers
+
+
+def _repo_error(response: httpx.Response, owner: str, repo: str, token: Optional[str]) -> GitHubError:
+    """Map a failed ``GET /repos/{owner}/{repo}`` response to a GitHubError."""
+    status = response.status_code
+    full_name = owner + "/" + repo
+    if status == 404:
+        if token:
+            hint = "Check the URL, and that the configured GITHUB_TOKEN can access it."
+        else:
+            hint = "If it is private, set GITHUB_TOKEN in .env."
+        return GitHubError(404, "Repository " + full_name + " was not found on GitHub. " + hint)
+    if status == 401:
+        return GitHubError(
+            502,
+            "GitHub rejected the configured GITHUB_TOKEN. Fix or remove it in .env.",
+        )
+    if status == 429 or (status == 403 and response.headers.get("X-RateLimit-Remaining") == "0"):
+        return GitHubError(
+            429,
+            "GitHub rate limit reached. Try again later, or set GITHUB_TOKEN in .env "
+            "for a higher limit.",
+        )
+    return GitHubError(502, "GitHub returned an error (" + str(status) + ") for " + full_name + ".")
+
+
+def _get_optional(client: httpx.Client, url: str, **kwargs: Any) -> Optional[httpx.Response]:
+    """GET that returns None instead of raising for any non-2xx or transport error."""
+    try:
+        response = client.get(url, **kwargs)
+    except httpx.HTTPError:
+        return None
+    return response if response.is_success else None
+
+
+def _fetch_preview(client: httpx.Client, owner: str, repo: str, token: Optional[str]) -> Dict[str, Optional[str]]:
+    """Run the GitHub calls for a preview using an open client."""
+    base = "/repos/" + owner + "/" + repo
+    try:
+        response = client.get(base, headers=_headers(token))
+        # Renamed/transferred repos answer 301/307 with a new api.github.com URL.
+        # Follow one hop, and only on the API host, never an arbitrary Location.
+        if response.status_code in (301, 302, 307, 308):
+            location = response.headers.get("Location", "")
+            if not location.startswith(GITHUB_API_BASE + "/"):
+                raise GitHubError(502, "GitHub redirected to an unexpected location.")
+            response = client.get(location[len(GITHUB_API_BASE):], headers=_headers(token))
+    except httpx.HTTPError:
+        raise GitHubError(502, "Could not reach GitHub. Check your connection and try again.")
+    if not response.is_success:
+        raise _repo_error(response, owner, repo, token)
+    try:
+        info = response.json()
+    except ValueError:
+        raise GitHubError(502, "GitHub returned an unreadable response.")
+    if not isinstance(info, dict):
+        raise GitHubError(502, "GitHub returned an unreadable response.")
+
+    # Use the canonical name for follow-up calls (differs after a rename).
+    canonical_owner, canonical_repo = parse_github_url(
+        "https://github.com/" + str(info.get("full_name") or "")
+    )
+    if canonical_owner and canonical_repo:
+        base = "/repos/" + canonical_owner + "/" + canonical_repo
+
+    branch = info.get("default_branch") or ""
+    topics = [t for t in (info.get("topics") or []) if isinstance(t, str)]
+
+    # Tree → paths (non-fatal; a truncated tree just yields fewer paths).
+    paths: List[str] = []
+    if branch:
+        tree_resp = _get_optional(
+            client,
+            base + "/git/trees/" + quote(branch, safe=""),
+            params={"recursive": "1"},
+            headers=_headers(token),
+        )
+        if tree_resp is not None:
+            try:
+                tree = tree_resp.json().get("tree") or []
+                paths = [
+                    e["path"] for e in tree
+                    if isinstance(e, dict) and e.get("type") == "blob" and isinstance(e.get("path"), str)
+                ]
+            except (ValueError, AttributeError, TypeError):
+                paths = []
+
+    # Manifests → dependency names (each one non-fatal).
+    deps: List[str] = []
+    for path in select_manifests(paths):
+        manifest = _get_optional(
+            client,
+            base + "/contents/" + quote(path, safe="/"),
+            params={"ref": branch},
+            headers=_headers(token, _RAW_ACCEPT),
+        )
+        if manifest is not None:
+            deps.extend(extract_dependencies(path, manifest.text))
+
+    stack, source = derive_stack(deps, topics, {})
+    if stack is None:
+        languages: Dict[str, int] = {}
+        lang_resp = _get_optional(client, base + "/languages", headers=_headers(token))
+        if lang_resp is not None:
+            try:
+                data = lang_resp.json()
+                if isinstance(data, dict):
+                    languages = {
+                        str(k): int(v) for k, v in data.items()
+                        if isinstance(v, (int, float))
+                    }
+            except ValueError:
+                languages = {}
+        stack, source = derive_stack(deps, topics, languages)
+
+    def _text(key: str) -> Optional[str]:
+        value = info.get(key)
+        return value if isinstance(value, str) and value.strip() else None
+
+    return {
+        "owner": owner,
+        "repo": repo,
+        "repo_url": _text("html_url"),
+        "name": _text("name"),
+        "description": _text("description"),
+        "primary_language": _text("language"),
+        "stack": stack,
+        "stack_source": source,
+        "package_manager": derive_package_manager(paths),
+    }
+
+
+def fetch_repo_preview(
+    owner: str,
+    repo: str,
+    token: Optional[str],
+    client: Optional[httpx.Client] = None,
+) -> Dict[str, Optional[str]]:
+    """
+    Fetch suggested project fields for a GitHub repository.
+
+    Only ``api.github.com`` is contacted, with paths built from an already
+    validated ``owner``/``repo``. The repo lookup is fatal on failure; the
+    tree, manifest and language lookups degrade to ``None`` fields.
+
+    Args:
+        owner: Repository owner (as returned by :func:`parse_github_url`).
+        repo: Repository name.
+        token: Optional GitHub token, sent as a Bearer header when set.
+        client: Optional preconfigured client (for tests); one is created otherwise.
+
+    Raises:
+        GitHubError: when the repository itself cannot be fetched.
+    """
+    if client is not None:
+        return _fetch_preview(client, owner, repo, token)
+    with httpx.Client(base_url=GITHUB_API_BASE, timeout=_GITHUB_TIMEOUT) as own_client:
+        return _fetch_preview(own_client, owner, repo, token)
