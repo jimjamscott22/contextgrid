@@ -5,6 +5,7 @@ import type {
   CommandInput,
   CommandListResponse,
   Command,
+  GitHubRepoPreview,
   GraphData,
   Link,
   LinkInput,
@@ -261,6 +262,9 @@ export const api = {
       method: "POST",
       body: source ? { source } : {},
     }),
+
+  githubPreview: (url: string) =>
+    request<GitHubRepoPreview>("/api/github/preview", { query: { url } }),
 
   deleteReadme: (projectId: number) =>
     request<MessageResponse>(`/api/projects/${projectId}/readme`, {

@@ -383,6 +383,19 @@ export interface ReadmeSnapshot {
   fetched_at: string;
 }
 
+/** Suggested project fields from GET /api/github/preview (nothing is saved). */
+export interface GitHubRepoPreview {
+  owner: string;
+  repo: string;
+  repo_url: string | null;
+  name: string | null;
+  description: string | null;
+  primary_language: string | null;
+  stack: string | null;
+  stack_source: "manifests" | "topics" | "languages" | null;
+  package_manager: string | null;
+}
+
 export interface MessageResponse {
   message: string;
 }
