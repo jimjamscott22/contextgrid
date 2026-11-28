@@ -38,7 +38,10 @@ from api.models import (
     TaskNoteResponse, TaskListResponse,
     MermaidResponse,
     ReadmeSnapshotResponse, ReadmeAttachResponse,
+    GitHubRepoPreview,
 )
+from api.github import GitHubError, fetch_repo_preview
+from api.github import parse_github_url as _parse_github_url
 from api.config import config
 from api.middleware import RequestTimingMiddleware
 from api.auth_middleware import BearerTokenAuthMiddleware
@@ -1453,26 +1456,6 @@ def get_overview_mermaid():
 # README Snapshot Helpers
 # =========================
 
-def _parse_github_url(url: str) -> Tuple[Optional[str], Optional[str]]:
-    """
-    Parse a GitHub repository URL into (owner, repo) tuple.
-    Handles https://github.com/owner/repo, https://github.com/owner/repo.git,
-    and git@github.com:owner/repo.git formats.
-
-    Returns:
-        (owner, repo) or (None, None) if parsing fails
-    """
-    # https://github.com/owner/repo or https://github.com/owner/repo.git
-    match = re.match(r'https?://github\.com/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$', url.strip())
-    if match:
-        return match.group(1), match.group(2)
-    # git@github.com:owner/repo.git
-    match = re.match(r'git@github\.com:([^/\s]+)/([^/\s]+?)(?:\.git)?$', url.strip())
-    if match:
-        return match.group(1), match.group(2)
-    return None, None
-
-
 # Timeout (in seconds) for fetching README content from GitHub raw URLs
 _GITHUB_README_FETCH_TIMEOUT = 15.0
 
@@ -1497,6 +1480,29 @@ def _fetch_github_readme(
             except httpx.RequestError:
                 continue
     return None, None
+
+
+# =========================
+# GitHub Preview Endpoint
+# =========================
+
+@app.get("/api/github/preview", response_model=GitHubRepoPreview)
+def github_preview(url: str = Query(..., min_length=1, max_length=500)):
+    """
+    Suggest project fields (name, description, language, stack, package
+    manager) for a GitHub repository URL. Read-only: nothing is saved.
+    """
+    owner, repo = _parse_github_url(url)
+    if not owner or not repo:
+        raise HTTPException(
+            status_code=400,
+            detail="Not a GitHub repository URL. Use https://github.com/owner/repo "
+            "or git@github.com:owner/repo.git.",
+        )
+    try:
+        return fetch_repo_preview(owner, repo, config.GITHUB_TOKEN)
+    except GitHubError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
 
 
 # =========================

@@ -580,6 +580,28 @@ class MermaidResponse(BaseModel):
 
 
 # =========================
+# GitHub Preview Models
+# =========================
+
+class GitHubRepoPreview(BaseModel):
+    """
+    Suggested project fields derived from a GitHub repository.
+
+    Returned by ``GET /api/github/preview``; nothing is saved. Every suggestion
+    is optional — the form fills only fields that are currently empty.
+    """
+    owner: str
+    repo: str
+    repo_url: Optional[str] = None
+    name: Optional[str] = None
+    description: Optional[str] = None
+    primary_language: Optional[str] = None
+    stack: Optional[str] = None
+    stack_source: Optional[str] = Field(None, pattern="^(manifests|topics|languages)$")
+    package_manager: Optional[str] = None
+
+
+# =========================
 # README Snapshot Models
 # =========================
 

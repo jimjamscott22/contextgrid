@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { mapProjectQuery } from "./endpoints";
+import { api, mapProjectQuery } from "./endpoints";
 
 describe("mapProjectQuery", () => {
   it("forwards search to the API query string", () => {
@@ -23,5 +23,28 @@ describe("mapProjectQuery", () => {
   it("forwards sort direction and omits it when unset", () => {
     expect(mapProjectQuery({ sort: "name", sort_order: "asc" }).sort_order).toBe("asc");
     expect(mapProjectQuery({ sort: "name" }).sort_order).toBeUndefined();
+  });
+});
+
+describe("api.githubPreview", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("calls the preview endpoint with the encoded repo URL", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ owner: "o", repo: "r" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await api.githubPreview("git@github.com:o/r.git");
+
+    expect(result).toEqual({ owner: "o", repo: "r" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/github/preview?url=git%40github.com%3Ao%2Fr.git");
+    expect(init.method).toBe("GET");
   });
 });

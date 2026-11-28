@@ -482,6 +482,52 @@ Delete a note by ID.
 
 ---
 
+## GitHub
+
+### Preview a Repository
+
+#### `GET /api/github/preview`
+
+Suggests project fields for a GitHub repository so a form can pre-fill them.
+Read-only: nothing is saved. Only `api.github.com` is contacted. Public repos
+need no setup; set `GITHUB_TOKEN` in `.env` for private repos or a higher
+GitHub rate limit (60 requests/hour per IP without one). A preview typically
+uses 4–6 GitHub requests.
+
+**Query Parameters:**
+- `url` (required, 1–500 chars): `https://github.com/owner/repo(.git)` or
+  `git@github.com:owner/repo(.git)`
+
+**Response:**
+```json
+{
+  "owner": "jimjamscott22",
+  "repo": "contextgrid",
+  "repo_url": "https://github.com/jimjamscott22/contextgrid",
+  "name": "contextgrid",
+  "description": "Local-first project tracker",
+  "primary_language": "Python",
+  "stack": "FastAPI + React + Tailwind",
+  "stack_source": "manifests",
+  "package_manager": "uv + npm"
+}
+```
+
+All fields except `owner`/`repo` may be `null`. `stack` comes from dependency
+manifests (`package.json`, `pyproject.toml`, `requirements.txt` at the root or
+one level deep), else GitHub topics, else the top three languages;
+`stack_source` says which (`manifests`, `topics`, `languages`).
+`package_manager` comes from lockfiles (e.g. `uv.lock` → `uv`,
+`package-lock.json` → `npm`).
+
+**Errors:**
+- `400` — not a GitHub repository URL
+- `404` — repository not found (or private without a suitable `GITHUB_TOKEN`)
+- `429` — GitHub rate limit reached; set `GITHUB_TOKEN`
+- `502` — GitHub unreachable or erroring, or the configured `GITHUB_TOKEN` was rejected
+
+---
+
 ## Error Codes
 
 | Status Code | Description |

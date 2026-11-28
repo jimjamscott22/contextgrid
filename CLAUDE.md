@@ -85,6 +85,7 @@ Copy `.env.example` → `.env`:
 | `MAX_UPLOAD_BYTES` | Max screenshot upload size | 10 MB |
 | `MAX_README_BYTES` | Max README snapshot size | 1 MB |
 | `SLOW_REQUEST_MS` | Threshold for slow-request WARN logs | 200 |
+| `GITHUB_TOKEN` | Optional; GitHub repo preview for private repos / higher rate limits. Server-side only | unset |
 
 ## Code Style
 

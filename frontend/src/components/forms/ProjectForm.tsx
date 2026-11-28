@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { useForm } from "react-hook-form";
+import { useMutation } from "@tanstack/react-query";
 import { useSidebarProjects } from "@/hooks/useSidebarProjects";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -12,6 +13,9 @@ import {
 } from "@/lib/api/types";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/Toast";
+import { api } from "@/lib/api/endpoints";
+import { planPreviewFill } from "@/lib/githubPreview";
 
 const projectSchema = z.object({
   name: z.string().min(1, "Name is required").max(255),
@@ -50,6 +54,8 @@ export function ProjectForm({
   onCancel,
 }: ProjectFormProps) {
   const groupListId = useId();
+  const repoUrlId = useId();
+  const { toast } = useToast();
   const { data } = useSidebarProjects();
   const groupNames = Array.from(new Set(
     (data?.projects ?? []).map((p) => p.project_group?.trim()).filter((g): g is string => Boolean(g))
@@ -73,6 +79,36 @@ export function ProjectForm({
       ...defaultValues,
     },
   });
+
+  const repoUrl = form.watch("repo_url") ?? "";
+
+  const previewMut = useMutation({
+    mutationFn: (url: string) => api.githubPreview(url),
+    onSuccess: (preview, requestedUrl) => {
+      // The URL stays editable while fetching; don't apply repo A's data to repo B.
+      if ((form.getValues("repo_url") ?? "").trim() !== requestedUrl) {
+        toast("Repo URL changed during fetch — click Fetch again");
+        return;
+      }
+      const plan = planPreviewFill(form.getValues(), preview);
+      for (const [field, value] of plan) {
+        form.setValue(field, value, { shouldDirty: true });
+      }
+      // Count suggested fields filled; the repo URL rewrite is not a "fill".
+      const filled = plan.filter(([field]) => field !== "repo_url").length;
+      if (filled > 0) {
+        toast(`Filled ${filled} field${filled === 1 ? "" : "s"} from GitHub`, "success");
+      } else {
+        toast("Nothing to fill — fields already set");
+      }
+    },
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+
+  const fetchFromGitHub = () => {
+    const url = repoUrl.trim();
+    if (url && !previewMut.isPending) previewMut.mutate(url);
+  };
 
   const submit = form.handleSubmit(async (values) => {
     const cleaned: ProjectInput = {
@@ -156,9 +192,25 @@ export function ProjectForm({
           <Input {...form.register("stack")} placeholder="e.g. FastAPI + React" />
         </Field>
 
-        <Field label="Repo URL">
-          <Input {...form.register("repo_url")} placeholder="https://..." />
-        </Field>
+        <div className="space-y-1.5">
+          <label htmlFor={repoUrlId} className="cg-label block">
+            Repo URL
+          </label>
+          <div className="flex gap-2">
+            <Input id={repoUrlId} {...form.register("repo_url")} placeholder="https://..." />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 shrink-0"
+              aria-label="Fetch details from GitHub"
+              title="Fill empty fields from this GitHub repo"
+              disabled={!repoUrl.trim() || previewMut.isPending}
+              onClick={fetchFromGitHub}
+            >
+              {previewMut.isPending ? "Fetching…" : "Fetch"}
+            </Button>
+          </div>
+        </div>
         <Field label="Local path">
           <Input {...form.register("local_path")} placeholder="/home/you/code/..." />
         </Field>
