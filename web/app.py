@@ -3,13 +3,14 @@ ContextGrid Web UI
 FastAPI application for browsing and managing projects
 """
 
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Optional, List, Dict, Tuple
+from typing import AsyncIterator, Optional, List, Dict, Tuple
 import logging
 import markdown as md_lib
 import os
@@ -34,11 +35,19 @@ ENV_FILE = BASE_DIR / ".env"
 
 from src import async_models as models
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Close the shared async API client when the app shuts down."""
+    yield
+    await models.aclose_client()
+
+
 # Initialize FastAPI app
 app = FastAPI(
     title="ContextGrid",
     description="Personal project tracker - Local-first web interface",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 logger = logging.getLogger(__name__)
@@ -51,9 +60,6 @@ def _redirect_to_project(project_id: int) -> RedirectResponse:
     if parsed.scheme or parsed.netloc or not path.startswith("/") or path.startswith("//"):
         return RedirectResponse(url="/projects", status_code=303)
     return RedirectResponse(url=path, status_code=303)
-
-# Close the shared async API client when the app shuts down
-app.add_event_handler("shutdown", models.aclose_client)
 
 # Setup static files and templates
 STATIC_DIR = get_base_dir() / "web" / "static"
@@ -289,6 +295,7 @@ async def home(request: Request):
         heatmap_data = {"days": [], "streak": {"current_streak": 0, "longest_streak": 0}}
 
     return templates.TemplateResponse(
+        request,
         "home.html",
         {
             "request": request,
@@ -360,6 +367,7 @@ async def projects_list(
     all_tags = await models.list_all_tags()
     
     return templates.TemplateResponse(
+        request,
         "projects.html",
         {
             "request": request,
@@ -383,6 +391,7 @@ async def projects_list(
 async def project_new_form(request: Request):
     """Show the new project creation form."""
     return templates.TemplateResponse(
+        request,
         "project_form.html",
         {
             "request": request,
@@ -413,6 +422,7 @@ async def project_create(
     # Validate required fields
     if not name or not name.strip():
         return templates.TemplateResponse(
+            request,
             "project_form.html",
             {
                 "request": request,
@@ -441,6 +451,7 @@ async def project_create(
         repo_url = repo_url.strip()
         if not (repo_url.startswith("http://") or repo_url.startswith("https://") or repo_url.startswith("git@")):
             return templates.TemplateResponse(
+                request,
                 "project_form.html",
                 {
                     "request": request,
@@ -500,6 +511,7 @@ async def project_create(
         
     except Exception as e:
         return templates.TemplateResponse(
+            request,
             "project_form.html",
             {
                 "request": request,
@@ -531,6 +543,7 @@ async def project_edit_form(request: Request, project_id: int):
 
     if not project:
         return templates.TemplateResponse(
+            request,
             "error.html",
             {
                 "request": request,
@@ -540,6 +553,7 @@ async def project_edit_form(request: Request, project_id: int):
         )
 
     return templates.TemplateResponse(
+        request,
         "project_edit.html",
         {
             "request": request,
@@ -572,6 +586,7 @@ async def project_update(
     project = await models.get_project(project_id)
     if not project:
         return templates.TemplateResponse(
+            request,
             "error.html",
             {
                 "request": request,
@@ -582,6 +597,7 @@ async def project_update(
 
     if not name or not name.strip():
         return templates.TemplateResponse(
+            request,
             "project_edit.html",
             {
                 "request": request,
@@ -611,6 +627,7 @@ async def project_update(
         repo_url = repo_url.strip()
         if not (repo_url.startswith("http://") or repo_url.startswith("https://") or repo_url.startswith("git@")):
             return templates.TemplateResponse(
+                request,
                 "project_edit.html",
                 {
                     "request": request,
@@ -668,6 +685,7 @@ async def project_update(
 
         if not updated:
             return templates.TemplateResponse(
+                request,
                 "project_edit.html",
                 {
                     "request": request,
@@ -697,6 +715,7 @@ async def project_update(
 
     except Exception as e:
         return templates.TemplateResponse(
+            request,
             "project_edit.html",
             {
                 "request": request,
@@ -730,6 +749,7 @@ async def project_detail(request: Request, project_id: int):
     
     if not project:
         return templates.TemplateResponse(
+            request,
             "error.html",
             {
                 "request": request,
@@ -768,6 +788,7 @@ async def project_detail(request: Request, project_id: int):
         print(f"Warning: Failed to fetch README snapshot: {e}")
 
     return templates.TemplateResponse(
+        request,
         "project_detail.html",
         {
             "request": request,
@@ -803,6 +824,7 @@ async def project_readme_attach(request: Request, project_id: int):
         if "API error:" in error_msg:
             error_msg = error_msg.split("API error:", 1)[-1].strip()
         return templates.TemplateResponse(
+            request,
             "error.html",
             {"request": request, "error": f"Could not attach README: {error_msg}"},
             status_code=400,
@@ -839,10 +861,12 @@ async def project_upload_screenshot(
     except httpx.HTTPStatusError as e:
         detail = e.response.json().get("detail", str(e)) if e.response.content else str(e)
         return templates.TemplateResponse(
+            request,
             "error.html", {"request": request, "error": detail}, status_code=e.response.status_code
         )
     except Exception as e:
         return templates.TemplateResponse(
+            request,
             "error.html", {"request": request, "error": f"Error uploading screenshot: {e}"}, status_code=500
         )
 
@@ -865,10 +889,12 @@ async def project_delete_screenshot(
     except httpx.HTTPStatusError as e:
         detail = e.response.json().get("detail", str(e)) if e.response.content else str(e)
         return templates.TemplateResponse(
+            request,
             "error.html", {"request": request, "error": detail}, status_code=e.response.status_code
         )
     except Exception as e:
         return templates.TemplateResponse(
+            request,
             "error.html", {"request": request, "error": f"Error deleting screenshot: {e}"}, status_code=500
         )
 
@@ -879,6 +905,7 @@ async def tags_list(request: Request):
     all_tags = await models.list_all_tags()
 
     return templates.TemplateResponse(
+        request,
         "tags.html",
         {
             "request": request,
@@ -891,6 +918,7 @@ async def tags_list(request: Request):
 async def graph_view(request: Request):
     """Full project dependency graph visualization."""
     return templates.TemplateResponse(
+        request,
         "graph.html",
         {
             "request": request
@@ -912,6 +940,7 @@ async def analytics_view(request: Request):
         }
 
     return templates.TemplateResponse(
+        request,
         "analytics.html",
         {
             "request": request,
@@ -938,6 +967,7 @@ async def kanban_board(request: Request):
             columns[status].append(project)
 
     return templates.TemplateResponse(
+        request,
         "kanban.html",
         {
             "request": request,
@@ -955,6 +985,7 @@ async def templates_list(request: Request):
     """Manage project templates."""
     all_templates = await models.list_templates()
     return templates.TemplateResponse(
+        request,
         "templates.html",
         {
             "request": request,
@@ -995,6 +1026,7 @@ async def template_create(
     except Exception as e:
         all_templates = await models.list_templates()
         return templates.TemplateResponse(
+            request,
             "templates.html",
             {"request": request, "templates": all_templates, "error": str(e)},
             status_code=500,
@@ -1030,6 +1062,7 @@ async def tasks_list(
     )
     all_projects = await models.list_projects()
     return templates.TemplateResponse(
+        request,
         "tasks.html",
         {
             "request": request,
@@ -1099,7 +1132,7 @@ async def health_check():
 @app.get("/diagrams", response_class=HTMLResponse)
 async def diagrams_view(request: Request):
     """Mermaid diagram overview page."""
-    return templates.TemplateResponse("diagrams.html", {"request": request})
+    return templates.TemplateResponse(request, "diagrams.html", {"request": request})
 
 
 if __name__ == "__main__":
