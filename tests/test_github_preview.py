@@ -476,3 +476,56 @@ def test_fetch_follows_rename_redirect_on_api_host_only():
     with pytest.raises(GitHubError) as exc:
         fetch_repo_preview("jimjamscott22", "oldname", None, client=client)
     assert exc.value.status_code == 502
+
+
+# =========================
+# GET /api/github/preview
+# =========================
+
+from unittest.mock import patch  # noqa: E402
+
+PREVIEW = {
+    "owner": "jimjamscott22",
+    "repo": "contextgrid",
+    "repo_url": "https://github.com/jimjamscott22/contextgrid",
+    "name": "contextgrid",
+    "description": "Local-first project tracker",
+    "primary_language": "Python",
+    "stack": "FastAPI + React + Tailwind",
+    "stack_source": "manifests",
+    "package_manager": "uv + npm",
+}
+
+
+def test_endpoint_returns_preview(api_client):
+    with patch("api.server.fetch_repo_preview", return_value=PREVIEW) as fetch, \
+            patch("api.config.config.GITHUB_TOKEN", "ghp_secret"):
+        resp = api_client.get(
+            "/api/github/preview",
+            params={"url": "git@github.com:jimjamscott22/contextgrid.git"},
+        )
+    assert resp.status_code == 200
+    assert resp.json() == PREVIEW
+    assert "ghp_secret" not in resp.text
+    fetch.assert_called_once_with("jimjamscott22", "contextgrid", "ghp_secret")
+
+
+@pytest.mark.parametrize("url", ["https://gitlab.com/a/b", "garbage", "https://github.com/a/.."])
+def test_endpoint_rejects_non_github_url(api_client, url):
+    with patch("api.server.fetch_repo_preview") as fetch:
+        resp = api_client.get("/api/github/preview", params={"url": url})
+    assert resp.status_code == 400
+    fetch.assert_not_called()
+
+
+def test_endpoint_maps_github_error(api_client):
+    with patch("api.server.fetch_repo_preview", side_effect=GitHubError(429, "rate limit, set GITHUB_TOKEN")):
+        resp = api_client.get("/api/github/preview", params={"url": "https://github.com/a/b"})
+    assert resp.status_code == 429
+    assert resp.json()["detail"] == "rate limit, set GITHUB_TOKEN"
+
+
+def test_endpoint_requires_url(api_client):
+    assert api_client.get("/api/github/preview").status_code == 422
+    assert api_client.get("/api/github/preview", params={"url": ""}).status_code == 422
+    assert api_client.get("/api/github/preview", params={"url": "x" * 501}).status_code == 422

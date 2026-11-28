@@ -73,3 +73,8 @@ def test_loopback_bind_allows_missing_api_token():
         valid, error = Config.validate()
         assert valid
         assert error is None
+
+
+def test_github_preview_requires_bearer_when_token_configured(auth_api_client):
+    resp = auth_api_client.get("/api/github/preview", params={"url": "https://github.com/a/b"})
+    assert resp.status_code == 401
