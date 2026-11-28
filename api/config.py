@@ -59,6 +59,10 @@ class Config:
     # Optional shared secret for API and upload routes (unset = no auth, local default).
     API_TOKEN: Optional[str] = os.getenv("API_TOKEN") or None
 
+    # Optional GitHub token for the repo preview (private repos / higher rate
+    # limits). Server-side only: never logged or returned to clients.
+    GITHUB_TOKEN: Optional[str] = os.getenv("GITHUB_TOKEN") or None
+
     @classmethod
     def is_loopback_bind_host(cls, host: str) -> bool:
         """
