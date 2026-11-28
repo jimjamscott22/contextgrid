@@ -81,7 +81,12 @@ export function ProjectForm({
 
   const previewMut = useMutation({
     mutationFn: (url: string) => api.githubPreview(url),
-    onSuccess: (preview) => {
+    onSuccess: (preview, requestedUrl) => {
+      // The URL stays editable while fetching; don't apply repo A's data to repo B.
+      if ((form.getValues("repo_url") ?? "").trim() !== requestedUrl) {
+        toast("Repo URL changed during fetch — click Fetch again");
+        return;
+      }
       const plan = planPreviewFill(form.getValues(), preview);
       for (const [field, value] of plan) {
         form.setValue(field, value, { shouldDirty: true });

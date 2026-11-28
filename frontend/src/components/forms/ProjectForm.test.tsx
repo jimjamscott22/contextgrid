@@ -201,6 +201,32 @@ describe("ProjectForm GitHub fetch", () => {
     );
   });
 
+  it("ignores a preview if the repo URL changed while fetching", async () => {
+    let resolve: (p: GitHubRepoPreview) => void = () => {};
+    vi.spyOn(api, "githubPreview").mockReturnValue(
+      new Promise<GitHubRepoPreview>((r) => {
+        resolve = r;
+      }),
+    );
+    renderForm();
+
+    fireEvent.change(screen.getByLabelText("Repo URL"), {
+      target: { value: "https://github.com/jimjamscott22/contextgrid" },
+    });
+    const button = screen.getByRole("button", { name: "Fetch details from GitHub" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    fireEvent.change(screen.getByLabelText("Repo URL"), {
+      target: { value: "git@github.com:other/repo.git" },
+    });
+    resolve(PREVIEW);
+
+    await waitFor(() => expect(button.textContent).toBe("Fetch"));
+    expect(value("Repo URL")).toBe("git@github.com:other/repo.git");
+    expect(value("Name")).toBe("");
+    expect(value("Stack")).toBe("");
+    expect(await screen.findByText("Repo URL changed during fetch — click Fetch again")).toBeTruthy();
+  });
+
   it("reports when there is nothing to fill", async () => {
     vi.spyOn(api, "githubPreview").mockResolvedValue({
       ...PREVIEW, name: null, description: null, primary_language: null, stack: null, package_manager: null,
