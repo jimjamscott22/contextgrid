@@ -8,16 +8,21 @@ import ReactFlow, {
   addEdge,
   type Connection,
   type Edge,
+  ReactFlowProvider,
+  useReactFlow,
   type Node,
   MarkerType,
-  Panel,
 } from "reactflow";
-import { Plus, RotateCcw, Save, Sparkles, Palette, Type } from "lucide-react";
+import { Plus, RotateCcw, Save, Palette, Type } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EditableNode, PRESET_COLORS, type CustomNodeData } from "./EditableNode";
 import { useTheme } from "@/components/ThemeProvider";
 import type { GraphData } from "@/lib/api/types";
 import { relationshipEdge } from "@/lib/graphEdges";
+import { EMPTY_GRAPH_FILTERS, filterGraphNodes, layoutGraphNodes } from "@/lib/graphLayout";
+import { DiagramFrame } from "@/components/diagrams/DiagramFrame";
+import { GraphProjectList } from "@/components/diagrams/GraphProjectList";
+import { GraphViewportControls } from "@/components/diagrams/GraphViewportControls";
 
 import { MINDMAP_STORAGE_KEY, parseMindmapSnapshot, serializeMindmapSnapshot } from "@/lib/mindmapStorage";
 
@@ -29,10 +34,18 @@ interface InteractiveMindmapProps {
   initialData?: GraphData;
 }
 
-export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
+export function InteractiveMindmap(props: InteractiveMindmapProps) {
+  return <ReactFlowProvider><MindmapEditor {...props} /></ReactFlowProvider>;
+}
+
+function MindmapEditor({ initialData }: InteractiveMindmapProps) {
   const { themeMode } = useTheme();
   const [nodes, setNodes, onNodesChange] = useNodesState<CustomNodeData>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const viewport = useRef<HTMLDivElement>(null);
+  const { getViewport } = useReactFlow();
+  const [filters, setFilters] = useState(EMPTY_GRAPH_FILTERS);
+  const [resetCount, setResetCount] = useState(0);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const initialized = useRef(false);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -44,7 +57,6 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     return () => window.clearTimeout(timeout);
   }, [isSaved]);
 
-  // Helper to compute radial initial positions
   const buildInitialElements = useCallback(() => {
     const rawNodes = initialData?.nodes || [];
     const rawEdges = initialData?.edges || [];
@@ -127,39 +139,19 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
       return { initialNodes: defaultNodes, initialEdges: defaultEdges };
     }
 
-    // Compute layout for incoming node graph
-    const centerNodeId = String(rawNodes[0]?.id || "center");
-    const count = Math.max(1, rawNodes.length - 1);
-    const radius = Math.max(250, count * 35);
-
-    const initialNodes: Node<CustomNodeData>[] = rawNodes.map((n, i) => {
-      const idStr = String(n.id);
-      const isHub = i === 0 || idStr === centerNodeId;
-
-      let pos = { x: 400, y: 350 };
-      if (!isHub) {
-        const angle = ((i - 1) / count) * Math.PI * 2;
-        pos = {
-          x: 400 + Math.cos(angle) * radius,
-          y: 350 + Math.sin(angle) * radius,
-        };
-      }
-
-      // Default status preset color mapping
-      let preset = PRESET_COLORS[0];
-      if (n.status === "active") preset = PRESET_COLORS[1];
-      else if (n.status === "paused") preset = PRESET_COLORS[2];
-      else if (n.status === "archived") preset = PRESET_COLORS[5];
-      else if (isHub) preset = { name: "Hub", bg: "#1D4ED8", border: "#3B82F6", text: "#FFFFFF" };
-
+    const positions = layoutGraphNodes(rawNodes);
+    const initialNodes: Node<CustomNodeData>[] = rawNodes.map((node) => {
+      const id = String(node.id);
+      const presetByStatus = { idea: 0, active: 1, paused: 2, archived: 5 };
+      const preset = PRESET_COLORS[presetByStatus[node.status]];
       return {
-        id: idStr,
+        id,
         type: "editableNode",
-        position: pos,
+        position: positions.get(id)!,
         data: {
-          label: n.label,
-          status: n.status,
-          isHub,
+          label: node.label,
+          status: node.status,
+          nodeType: "project",
           bgColor: preset.bg,
           borderColor: preset.border,
           textColor: preset.text,
@@ -283,14 +275,16 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
 
   // Add new custom node
   const handleAddNode = () => {
-    const newId = `custom-node-${Date.now()}`;
+    const idParts = crypto.getRandomValues(new Uint32Array(4));
+    const newId = `custom-node-${idParts.join("-")}`;
+    const { x, y, zoom } = getViewport();
     const preset = PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)];
     const newNode: Node<CustomNodeData> = {
       id: newId,
       type: "editableNode",
       position: {
-        x: 350 + (Math.random() * 100 - 50),
-        y: 250 + (Math.random() * 100 - 50),
+        x: ((viewport.current?.clientWidth ?? 0) / 2 - x) / zoom - 65,
+        y: ((viewport.current?.clientHeight ?? 0) / 2 - y) / zoom - 20,
       },
       data: {
         label: "New Node",
@@ -304,6 +298,7 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     };
     setNodes((nds) => [...nds, newNode]);
     setSelectedNodeId(newId);
+    setFilters(EMPTY_GRAPH_FILTERS);
   };
 
   const handleResetLayout = () => {
@@ -318,6 +313,7 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     setNodes(injectCallbacks(initialNodes));
     setEdges(initialEdges);
     setSelectedNodeId(null);
+    setResetCount((count) => count + 1);
   };
 
   const handleSaveLayout = () => {
@@ -331,125 +327,127 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     }
   };
 
-  // Currently selected node object
-  const selectedNode = useMemo(() => {
-    return nodes.find((n) => n.id === selectedNodeId);
-  }, [nodes, selectedNodeId]);
+  const listData = useMemo(() => ({
+    nodes: nodes.map(({ id, data }) => ({ id, label: data.label, status: data.status })),
+  }), [nodes]);
+  const visibleIds = useMemo(() => new Set(filterGraphNodes(listData.nodes, filters).map(({ id }) => id)), [listData, filters]);
+  const visibleNodes = useMemo(() => nodes.filter(({ id }) => visibleIds.has(id)), [nodes, visibleIds]);
+  const visibleEdges = useMemo(() => edges.filter(({ source, target }) => visibleIds.has(source) && visibleIds.has(target)), [edges, visibleIds]);
+  const selectedNode = visibleNodes.find(({ id }) => id === selectedNodeId);
 
   if (!initialData) return null;
 
   return (
-    <div>
+    <DiagramFrame title="Workspace mindmap">
       {nodes.some(({ id }) => id === "hub-1") && (
-        <p className="p-2 text-sm text-fg-soft">Starter mindmap for an empty workspace. You can edit and save it here.</p>
+        <p className="text-sm text-fg-soft">Starter mindmap for an empty workspace. You can edit and save it here.</p>
       )}
-      {storageError && <p role="alert" className="p-2 text-sm text-danger">{storageError}</p>}
-      {isSaved && <p role="status" className="p-2 text-sm text-success">Saved!</p>}
-      <ul aria-label="Relationship legend" className="flex flex-wrap gap-x-4 gap-y-1 px-2 pb-2 text-sm text-fg-soft">
+      {storageError && <p role="alert" className="text-sm text-danger">{storageError}</p>}
+      {isSaved && <p role="status" className="text-sm text-success">Saved!</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={handleAddNode}><Plus size={14} /> Add Node</Button>
+        <Button size="sm" variant="secondary" onClick={handleSaveLayout}><Save size={14} /> Save Layout</Button>
+        <Button size="sm" variant="outline" onClick={handleResetLayout}><RotateCcw size={14} /> Reset Layout</Button>
+      </div>
+      <ul aria-label="Relationship legend" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-soft">
         <li className="flex items-center gap-2"><span aria-hidden="true" className="w-5 border-t-2 border-blue-400" /> Explicit relationship</li>
         <li className="flex items-center gap-2"><span aria-hidden="true" className="w-5 border-t-2 border-dashed border-slate-400" /> Inferred relationship</li>
       </ul>
-      <div className="diagram-canvas relative w-full h-[72vh] rounded-lg overflow-hidden border border-border bg-surface shadow-inner">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onNodeClick={(_, node) => setSelectedNodeId(node.id)}
-        onPaneClick={() => setSelectedNodeId(null)}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background gap={24} color={themeMode === "dark" ? "#334155" : "#E2E8F0"} />
-        <Controls />
-        <MiniMap
-          nodeColor={(node) => (node.data as CustomNodeData)?.bgColor || "#3B82F6"}
-          maskColor={themeMode === "dark" ? "rgba(0, 0, 0, 0.6)" : "rgba(240, 240, 240, 0.6)"}
-          pannable
-          zoomable
-        />
-
-        {/* Top Control Panel */}
-        <Panel position="top-left" className="flex items-center gap-2 bg-surface/90 backdrop-blur-md p-2 rounded-lg border border-border shadow-md">
-          <Button size="sm" variant="primary" onClick={handleAddNode} title="Add a new custom node">
-            <Plus size={14} /> Add Node
-          </Button>
-          <Button size="sm" variant="secondary" onClick={handleSaveLayout} title="Save layout to local storage">
-            <Save size={14} /> Save Layout
-          </Button>
-          <Button size="sm" variant="outline" onClick={handleResetLayout} title="Reset to auto-calculated layout">
-            <RotateCcw size={14} /> Reset Layout
-          </Button>
-        </Panel>
-
-        {/* Quick Instructions Badge */}
-        <Panel position="top-right" className="bg-surface/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-border text-xs text-fg-soft shadow-sm hidden sm:flex items-center gap-2">
-          <Sparkles size={13} className="text-amber-500" />
-          <span>Double-click node to edit text &bull; Hover for color picker &bull; Drag handles to connect</span>
-        </Panel>
-
-        {/* Selected Node Properties Slide-Over Panel */}
-        {selectedNode && (
-          <Panel position="bottom-right" className="bg-surface/95 backdrop-blur-md p-3.5 rounded-xl border border-border shadow-xl w-72 space-y-3 z-30">
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-fg-soft flex items-center gap-1.5">
-                <Type size={13} /> Node Properties
-              </span>
-              <button
-                onClick={() => setSelectedNodeId(null)}
-                className="text-xs text-fg-soft hover:text-fg font-semibold"
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="mindmap-label" className="text-xs font-medium text-fg">Label Text</label>
-              <input
-                type="text"
-                id="mindmap-label"
-                value={selectedNode.data.label || ""}
-                onChange={(e) => handleLabelChange(selectedNode.id, e.target.value)}
-                className="w-full text-xs px-2.5 py-1.5 rounded-md border border-border bg-surface-alt text-fg focus:outline-none focus:ring-1 focus:ring-primary"
+      <div className="diagram-layout">
+        <div className="min-w-0 space-y-2">
+          <GraphViewportControls fitKey={JSON.stringify([filters, resetCount])} selectedId={selectedNode?.id} />
+          <div ref={viewport} role="region" aria-label="Mindmap canvas" className="diagram-canvas">
+            <ReactFlow
+              nodes={visibleNodes}
+              edges={visibleEdges}
+              nodeTypes={nodeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+              onPaneClick={() => setSelectedNodeId(null)}
+              minZoom={0.05}
+              maxZoom={2}
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background gap={24} color={themeMode === "dark" ? "#334155" : "#E2E8F0"} />
+              <Controls showFitView={false} />
+              <MiniMap
+                className="diagram-minimap"
+                nodeColor={(node: Node<CustomNodeData>) => node.data.bgColor || "#3B82F6"}
+                maskColor={themeMode === "dark" ? "rgba(0, 0, 0, 0.6)" : "rgba(240, 240, 240, 0.6)"}
+                pannable
+                zoomable
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-fg flex items-center gap-1">
-                <Palette size={12} /> Color Presets
-              </label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {PRESET_COLORS.map((preset, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleColorChange(selectedNode.id, preset.bg, preset.border, preset.text)}
-                    className="h-6 w-full rounded border transition-transform hover:scale-105 focus:outline-none"
-                    style={{ backgroundColor: preset.bg, borderColor: preset.border }}
-                    title={preset.name}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {!selectedNode.data.isHub && (
-              <div className="pt-2 border-t border-border flex justify-end">
-                <Button
-                  size="sm"
-                  variant="danger"
-                  className="w-full"
-                  onClick={() => handleDeleteNode(selectedNode.id)}
+            </ReactFlow>
+          </div>
+        </div>
+        <div className="min-w-0 space-y-3">
+          {selectedNode && (
+            <section aria-label="Node Properties" className="space-y-3 rounded-lg border border-border bg-surface p-3">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-fg-soft flex items-center gap-1.5">
+                  <Type size={13} /> Node Properties
+                </span>
+                <button
+                  onClick={() => setSelectedNodeId(null)}
+                  className="text-xs text-fg-soft hover:text-fg font-semibold"
                 >
-                  Delete Node
-                </Button>
+                  Close
+                </button>
               </div>
-            )}
-          </Panel>
-        )}
-      </ReactFlow>
+
+              <div className="space-y-1.5">
+                <label htmlFor="mindmap-label" className="text-sm font-medium text-fg">Label Text</label>
+                <input
+                  type="text"
+                  id="mindmap-label"
+                  value={selectedNode.data.label || ""}
+                  onChange={(e) => handleLabelChange(selectedNode.id, e.target.value)}
+                  className="w-full text-sm px-2.5 py-1.5 rounded-md border border-border bg-surface-alt text-fg focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-fg flex items-center gap-1">
+                  <Palette size={12} /> Color Presets
+                </p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {PRESET_COLORS.map((preset, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => handleColorChange(selectedNode.id, preset.bg, preset.border, preset.text)}
+                      className="h-6 w-full rounded border transition-transform hover:scale-105 focus:outline-none"
+                      style={{ backgroundColor: preset.bg, borderColor: preset.border }}
+                      title={preset.name}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {!selectedNode.data.isHub && (
+                <div className="pt-2 border-t border-border flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    className="w-full"
+                    onClick={() => handleDeleteNode(selectedNode.id)}
+                  >
+                    Delete Node
+                  </Button>
+                </div>
+              )}
+            </section>
+          )}
+          <GraphProjectList
+            data={listData}
+            onSelect={setSelectedNodeId}
+            selectedId={selectedNode?.id ?? null}
+            filters={filters}
+            onFiltersChange={setFilters}
+          />
+        </div>
       </div>
-    </div>
+    </DiagramFrame>
   );
 }

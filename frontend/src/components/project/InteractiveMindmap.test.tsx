@@ -1,5 +1,5 @@
 import { StrictMode, type ComponentProps } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import ReactFlow, { MarkerType } from "reactflow";
 import type { GraphData } from "@/lib/api/types";
@@ -55,6 +55,10 @@ function click(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
+function canvas() {
+  return within(screen.getByRole("region", { name: "Mindmap canvas" }));
+}
+
 function editLabel(value: string) {
   fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 }
@@ -68,10 +72,10 @@ afterEach(() => {
 
 it("keeps edits after deselection", () => {
   render(studio(graph));
-  click("First");
+  fireEvent.click(canvas().getByRole("button", { name: "First" }));
   editLabel("Edited");
   click("Canvas pane");
-  click("Edited");
+  fireEvent.click(canvas().getByRole("button", { name: "Edited" }));
   expect(screen.getByDisplayValue("Edited")).toBeTruthy();
 });
 
@@ -79,13 +83,13 @@ it("keeps newly added node", () => {
   render(studio(graph));
   click("Add Node");
   click("Canvas pane");
-  expect(screen.getByRole("button", { name: "New Node" })).toBeTruthy();
+  expect(canvas().getByRole("button", { name: "New Node" })).toBeTruthy();
 });
 
 it("keeps edits after equivalent data refresh and theme change", () => {
   const view = render(studio());
   view.rerender(studio(graph));
-  click("First");
+  fireEvent.click(canvas().getByRole("button", { name: "First" }));
   editLabel("Edited");
   theme.mode = "dark";
   view.rerender(studio(structuredClone(graph)));
@@ -94,7 +98,7 @@ it("keeps edits after equivalent data refresh and theme change", () => {
 
 it("does not restore a deleted node", () => {
   render(studio(graph));
-  click("Second");
+  fireEvent.click(canvas().getByRole("button", { name: "Second" }));
   click("Delete Node");
   expect(screen.queryByRole("button", { name: "Second" })).toBeNull();
 });
@@ -107,7 +111,7 @@ it("restores an intentionally empty snapshot until Reset", () => {
   updated.nodes[0].label = "Latest";
   view.rerender(studio(updated));
   click("Reset Layout");
-  expect(screen.getByRole("button", { name: "Latest" })).toBeTruthy();
+  expect(canvas().getByRole("button", { name: "Latest" })).toBeTruthy();
 });
 
 it("recovers if storage access fails and never reports a failed save as success", () => {
@@ -154,4 +158,17 @@ it("restores custom connections without assigning a relationship label", () => {
     { source: "1", target: "2", sourceHandle: "right", targetHandle: "left" },
   ]);
   expect(screen.getByTestId("flow-edges").textContent).not.toContain('"label"');
+});
+
+it("filters without deleting saved or edited nodes and includes custom nodes in All", () => {
+  render(studio(graph));
+  click("Add Node");
+  editLabel("Custom plan");
+  fireEvent.change(screen.getByLabelText("Project status"), { target: { value: "active" } });
+  expect(canvas().queryByRole("button", { name: "Custom plan" })).toBeNull();
+  expect(canvas().getByRole("button", { name: "First" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Search projects"), { target: { value: "missing" } });
+  expect(screen.getByText("No matching nodes.")).toBeTruthy();
+  click("Clear filters");
+  expect(canvas().getByRole("button", { name: "Custom plan" })).toBeTruthy();
 });
