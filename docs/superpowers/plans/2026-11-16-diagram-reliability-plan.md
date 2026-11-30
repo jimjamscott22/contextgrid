@@ -132,7 +132,8 @@ New modules and tests:
 
 ## Completion and next-session handoff
 
-- [ ] Record current verification results and remaining risks in the implementation PR; attach screenshots as review evidence, not checked-in binaries.
+- [x] Record current verification results and remaining risks in [draft PR #63](https://github.com/jimjamscott22/contextgrid/pull/63).
+- [ ] Attach screenshots to the PR. The GitHub connector provides no attachment action and the browser access host was unavailable. The verified captures are in `/tmp/contextgrid-diagram-qa-final` on the workstation.
 - [x] Verify all five findings against their original triggers. Do not call work complete based on a passing build or mocked SVG tests alone.
 - [ ] Keep Project Brief/Graphify artifacts in a separate follow-on plan. Read the proposal in the companion design; obtain a real `.html`/`.md` export pair before promising compatibility. No direct access to the local MCP server is required for file imports.
 - [x] Do not treat this planning commit as an implemented fix or an authorization to deploy/merge the future implementation.
