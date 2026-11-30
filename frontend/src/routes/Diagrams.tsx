@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/endpoints";
 import { qk } from "@/lib/api/keys";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { DiagramFrame } from "@/components/diagrams/DiagramFrame";
 import { LoadingState, ErrorState, EmptyState } from "@/components/ui/Empty";
 import { Mermaid } from "@/components/Mermaid";
 import { InteractiveMindmap } from "@/components/project/InteractiveMindmap";
@@ -25,7 +25,11 @@ export default function Diagrams() {
     queryFn: api.graph,
   });
 
-
+  const chart = mermaidQuery.data?.diagram.trim();
+  // The overview endpoint returns a root-only mindmap for an empty workspace.
+  const hasChart = chart && !(
+    mermaidQuery.data?.diagram_type === "mindmap" && /^mindmap\s+root\(\(ContextGrid\)\)$/.test(chart)
+  );
 
   return (
     <div className="space-y-6">
@@ -67,50 +71,50 @@ export default function Diagrams() {
         </div>
       </div>
 
-      <section aria-label="Interactive Studio" hidden={viewMode !== "interactive"}>
-        {graphQuery.isPending && !graphQuery.error && <LoadingState label="Loading studio…" />}
-        {graphQuery.error && (
-          <div className="mb-3 space-y-2">
-            <ErrorState error={graphQuery.error} />
-            <Button variant="outline" onClick={() => void graphQuery.refetch()} disabled={graphQuery.isFetching}>Retry</Button>
-          </div>
-        )}
-        {graphQuery.data && (
-          <Card className="min-w-0 p-2">
-            <InteractiveMindmap initialData={graphQuery.data} />
-          </Card>
-        )}
-      </section>
-
-      {viewMode === "mermaid" && (
-        <section aria-label="Static Mermaid">
-          {mermaidQuery.isPending && !mermaidQuery.error && <LoadingState label="Loading Mermaid…" />}
-          {mermaidQuery.error && (
+      <div>
+        {/* Retain measurable canvas dimensions while the studio is inactive. */}
+        <section
+          aria-label="Interactive Studio"
+          aria-hidden={viewMode !== "interactive"}
+          className={viewMode !== "interactive" ? "invisible h-0 overflow-hidden" : undefined}
+        >
+          {graphQuery.isPending && !graphQuery.error && <LoadingState label="Loading studio…" />}
+          {graphQuery.error && (
             <div className="mb-3 space-y-2">
-              <ErrorState error={mermaidQuery.error} />
-              <Button variant="outline" onClick={() => void mermaidQuery.refetch()} disabled={mermaidQuery.isFetching}>Retry</Button>
+              <ErrorState error={graphQuery.error} />
+              <Button variant="outline" onClick={() => void graphQuery.refetch()} disabled={graphQuery.isFetching}>Retry</Button>
             </div>
           )}
-          {mermaidQuery.data && (
-            mermaidQuery.data.diagram.trim() ? (
-              <Card className="min-w-0">
-                <CardHeader>
-                  <CardTitle>Workspace overview ({mermaidQuery.data.diagram_type})</CardTitle>
-                </CardHeader>
-                <CardContent>
+          {graphQuery.data && (
+            <InteractiveMindmap initialData={graphQuery.data} />
+          )}
+        </section>
+
+        {viewMode === "mermaid" && (
+          <section aria-label="Static Mermaid">
+            {mermaidQuery.isPending && !mermaidQuery.error && <LoadingState label="Loading Mermaid…" />}
+            {mermaidQuery.error && (
+              <div className="mb-3 space-y-2">
+                <ErrorState error={mermaidQuery.error} />
+                <Button variant="outline" onClick={() => void mermaidQuery.refetch()} disabled={mermaidQuery.isFetching}>Retry</Button>
+              </div>
+            )}
+            {mermaidQuery.data && (
+              hasChart ? (
+                <DiagramFrame title={`Workspace overview (${mermaidQuery.data.diagram_type})`}>
                   <Mermaid chart={mermaidQuery.data.diagram} />
-                  <details className="mt-4">
+                  <details>
                     <summary className="cursor-pointer text-sm text-fg-soft">Show source</summary>
                     <pre className="mt-2 overflow-x-auto rounded-md bg-surface-alt p-3 text-xs">
                       {mermaidQuery.data.diagram}
                     </pre>
                   </details>
-                </CardContent>
-              </Card>
-            ) : <EmptyState title="No Mermaid diagram yet" description="Add projects to generate a workspace overview." />
-          )}
-        </section>
-      )}
+                </DiagramFrame>
+              ) : <EmptyState title="No Mermaid diagram yet" description="Add projects to generate a workspace overview." />
+            )}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

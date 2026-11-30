@@ -102,8 +102,8 @@ it("retains unsaved studio edits across tab switches", async () => {
   expect(screen.getByDisplayValue("Unsaved edit")).toBeTruthy();
 });
 
-it("explains an empty Mermaid result", async () => {
-  mermaid.mockResolvedValue({ ...chart, diagram: " " });
+it.each([" ", "mindmap\n  root((ContextGrid))"])("explains an empty Mermaid result (%s)", async (diagram) => {
+  mermaid.mockResolvedValue({ diagram_type: "mindmap", diagram });
   open();
   click("Static Mermaid");
   expect(await screen.findByText("No Mermaid diagram yet")).toBeTruthy();
