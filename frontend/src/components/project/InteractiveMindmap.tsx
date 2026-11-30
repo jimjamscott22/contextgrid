@@ -355,6 +355,9 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
 
   return (
     <div>
+      {nodes.some(({ id }) => id === "hub-1") && (
+        <p className="p-2 text-sm text-fg-soft">Starter mindmap for an empty workspace. You can edit and save it here.</p>
+      )}
       {storageError && <p role="alert" className="p-2 text-sm text-danger">{storageError}</p>}
       {isSaved && <p role="status" className="p-2 text-sm text-success">Saved!</p>}
       <div className="relative w-full h-[72vh] rounded-lg overflow-hidden border border-border bg-surface shadow-inner">
