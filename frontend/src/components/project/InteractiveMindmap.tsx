@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import ReactFlow, {
   Background,
   Controls,
@@ -12,12 +12,12 @@ import ReactFlow, {
   MarkerType,
   Panel,
 } from "reactflow";
-import { Plus, RotateCcw, Save, Download, Sparkles, Move, Palette, Type } from "lucide-react";
+import { Plus, RotateCcw, Save, Sparkles, Palette, Type } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EditableNode, PRESET_COLORS, type CustomNodeData } from "./EditableNode";
 import { useTheme } from "@/components/ThemeProvider";
 
-const STORAGE_KEY = "contextgrid_mindmap_layout_v1";
+import { MINDMAP_STORAGE_KEY, parseMindmapSnapshot, serializeMindmapSnapshot } from "@/lib/mindmapStorage";
 
 const nodeTypes = {
   editableNode: EditableNode,
@@ -39,7 +39,15 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CustomNodeData>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const initialized = useRef(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(false);
+
+  useEffect(() => {
+    if (!isSaved) return;
+    const timeout = window.setTimeout(() => setIsSaved(false), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [isSaved]);
 
   // Helper to compute radial initial positions
   const buildInitialElements = useCallback(() => {
@@ -224,9 +232,9 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     (id: string) => {
       setNodes((nds) => nds.filter((n) => n.id !== id));
       setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
-      if (selectedNodeId === id) setSelectedNodeId(null);
+      setSelectedNodeId((selected) => selected === id ? null : selected);
     },
-    [setNodes, setEdges, selectedNodeId]
+    [setNodes, setEdges]
   );
 
   // Bind node callbacks to node data
@@ -245,26 +253,29 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     [handleLabelChange, handleColorChange, handleDeleteNode]
   );
 
-  // Initial load from localStorage or compute layout
   useEffect(() => {
-    const savedState = localStorage.getItem(STORAGE_KEY);
-    if (savedState) {
-      try {
-        const parsed = JSON.parse(savedState);
-        if (parsed.nodes && parsed.nodes.length > 0) {
-          setNodes(injectCallbacks(parsed.nodes));
-          setEdges(parsed.edges || []);
-          return;
-        }
-      } catch (err) {
-        console.error("Failed to parse saved layout:", err);
-      }
+    if (!initialData || initialized.current) return;
+    initialized.current = true;
+
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(MINDMAP_STORAGE_KEY);
+    } catch {
+      setStorageError("Could not read the saved layout. You can still edit this diagram.");
     }
+
+    const saved = parseMindmapSnapshot(raw);
+    if (saved) {
+      setNodes(injectCallbacks(saved.nodes));
+      setEdges(saved.edges);
+      return;
+    }
+    if (raw !== null) setStorageError("The saved layout is invalid. The workspace layout was loaded.");
 
     const { initialNodes, initialEdges } = buildInitialElements();
     setNodes(injectCallbacks(initialNodes));
     setEdges(initialEdges);
-  }, [buildInitialElements, injectCallbacks, setNodes, setEdges]);
+  }, [initialData, buildInitialElements, injectCallbacks, setNodes, setEdges]);
 
   // Connect edges on canvas
   const onConnect = useCallback(
@@ -310,36 +321,29 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     setSelectedNodeId(newId);
   };
 
-  // Reset layout to default
   const handleResetLayout = () => {
-    localStorage.removeItem(STORAGE_KEY);
+    setIsSaved(false);
+    try {
+      localStorage.removeItem(MINDMAP_STORAGE_KEY);
+      setStorageError(null);
+    } catch {
+      setStorageError("The layout was reset here, but the saved layout could not be removed.");
+    }
     const { initialNodes, initialEdges } = buildInitialElements();
     setNodes(injectCallbacks(initialNodes));
     setEdges(initialEdges);
     setSelectedNodeId(null);
   };
 
-  // Save current state to localStorage
   const handleSaveLayout = () => {
-    const dataToSave = {
-      nodes: nodes.map((n) => ({
-        id: n.id,
-        type: n.type,
-        position: n.position,
-        data: {
-          label: n.data.label,
-          status: n.data.status,
-          isHub: n.data.isHub,
-          bgColor: n.data.bgColor,
-          borderColor: n.data.borderColor,
-          textColor: n.data.textColor,
-        },
-      })),
-      edges,
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 2000);
+    try {
+      localStorage.setItem(MINDMAP_STORAGE_KEY, serializeMindmapSnapshot({ nodes, edges }));
+      setStorageError(null);
+      setIsSaved(true);
+    } catch {
+      setIsSaved(false);
+      setStorageError("Could not save this layout. Your edits are still available in this tab.");
+    }
   };
 
   // Currently selected node object
@@ -347,8 +351,13 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
     return nodes.find((n) => n.id === selectedNodeId);
   }, [nodes, selectedNodeId]);
 
+  if (!initialData) return null;
+
   return (
-    <div className="relative w-full h-[72vh] rounded-lg overflow-hidden border border-border bg-surface shadow-inner">
+    <div>
+      {storageError && <p role="alert" className="p-2 text-sm text-danger">{storageError}</p>}
+      {isSaved && <p role="status" className="p-2 text-sm text-success">Saved!</p>}
+      <div className="relative w-full h-[72vh] rounded-lg overflow-hidden border border-border bg-surface shadow-inner">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -377,7 +386,7 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
             <Plus size={14} /> Add Node
           </Button>
           <Button size="sm" variant="secondary" onClick={handleSaveLayout} title="Save layout to local storage">
-            <Save size={14} /> {isSaved ? "Saved!" : "Save Layout"}
+            <Save size={14} /> Save Layout
           </Button>
           <Button size="sm" variant="outline" onClick={handleResetLayout} title="Reset to auto-calculated layout">
             <RotateCcw size={14} /> Reset Layout
@@ -406,9 +415,10 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-fg">Label Text</label>
+              <label htmlFor="mindmap-label" className="text-xs font-medium text-fg">Label Text</label>
               <input
                 type="text"
+                id="mindmap-label"
                 value={selectedNode.data.label || ""}
                 onChange={(e) => handleLabelChange(selectedNode.id, e.target.value)}
                 className="w-full text-xs px-2.5 py-1.5 rounded-md border border-border bg-surface-alt text-fg focus:outline-none focus:ring-1 focus:ring-primary"
@@ -447,6 +457,7 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
           </Panel>
         )}
       </ReactFlow>
+      </div>
     </div>
   );
 }
