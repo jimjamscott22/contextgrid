@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import { useNodesInitialized, useReactFlow, useStore } from "reactflow";
+import { MiniMap, type MiniMapProps, useReactFlow, useStore } from "reactflow";
 import { Button } from "@/components/ui/Button";
 
-const fitOptions = { padding: 0.15, minZoom: 0.05, maxZoom: 1 };
+// Fit can go below the manual zoom floor for an unusually tall status column.
+const fitOptions = { padding: 0.15, minZoom: 0, maxZoom: 1 };
 const LABEL_SIZE = 14;
 
 export function GraphViewportControls({
@@ -12,7 +13,11 @@ export function GraphViewportControls({
   selectedId?: string | null;
 }) {
   const flow = useReactFlow();
-  const nodesReady = useNodesInitialized();
+  // React Flow v11 can retain handle bounds while replacing a node whose
+  // width and height still need measuring after a filter or reset.
+  const nodesReady = useStore(({ nodeInternals }) =>
+    nodeInternals.size > 0 && [...nodeInternals.values()].every(({ width, height }) => Boolean(width && height)),
+  );
   const hasSpace = useStore(({ width, height }) => width > 0 && height > 0);
   const zoom = useStore(({ transform }) => transform[2]);
   const lastFit = useRef<string>();
@@ -48,4 +53,10 @@ export function GraphViewportControls({
       )}
     </div>
   );
+}
+
+export function GraphMiniMap(props: MiniMapProps) {
+  const atReadingScale = useStore(({ transform }) => transform[2] >= 1);
+  // The minimap overlays the canvas. Keep fitted project bounds unobscured.
+  return atReadingScale ? <MiniMap {...props} className="diagram-minimap" /> : null;
 }

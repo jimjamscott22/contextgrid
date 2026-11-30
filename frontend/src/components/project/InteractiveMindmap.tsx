@@ -2,7 +2,6 @@ import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import ReactFlow, {
   Background,
   Controls,
-  MiniMap,
   useNodesState,
   useEdgesState,
   addEdge,
@@ -18,11 +17,11 @@ import { Button } from "@/components/ui/Button";
 import { EditableNode, PRESET_COLORS, type CustomNodeData } from "./EditableNode";
 import { useTheme } from "@/components/ThemeProvider";
 import type { GraphData } from "@/lib/api/types";
-import { relationshipEdge } from "@/lib/graphEdges";
+import { relationshipEdge, restoreLegacyRelationshipLabels } from "@/lib/graphEdges";
 import { EMPTY_GRAPH_FILTERS, filterGraphNodes, layoutGraphNodes } from "@/lib/graphLayout";
 import { DiagramFrame } from "@/components/diagrams/DiagramFrame";
 import { GraphProjectList } from "@/components/diagrams/GraphProjectList";
-import { GraphViewportControls } from "@/components/diagrams/GraphViewportControls";
+import { GraphMiniMap, GraphViewportControls } from "@/components/diagrams/GraphViewportControls";
 
 import { MINDMAP_STORAGE_KEY, parseMindmapSnapshot, serializeMindmapSnapshot } from "@/lib/mindmapStorage";
 
@@ -205,15 +204,20 @@ function MindmapEditor({ initialData }: InteractiveMindmapProps) {
     [setNodes]
   );
 
-  // Handle node delete callback
-  const handleDeleteNode = useCallback(
-    (id: string) => {
-      setNodes((nds) => nds.filter((n) => n.id !== id));
-      setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
-      setSelectedNodeId((selected) => selected === id ? null : selected);
-    },
-    [setNodes, setEdges]
-  );
+  const removeNodeConnections = useCallback((ids: Set<string>) => {
+    setEdges((current) => current.filter(({ source, target }) => !ids.has(source) && !ids.has(target)));
+    setSelectedNodeId((selected) => selected !== null && ids.has(selected) ? null : selected);
+  }, [setEdges]);
+
+  const handleDeleteNode = useCallback((id: string) => {
+    setNodes((current) => current.filter((node) => node.id !== id));
+    removeNodeConnections(new Set([id]));
+  }, [setNodes, removeNodeConnections]);
+
+  const handleCanvasNodesDelete = useCallback((deleted: Node<CustomNodeData>[]) => {
+    // React Flow only knows about visible edges. Remove hidden incident edges too.
+    removeNodeConnections(new Set(deleted.map(({ id }) => id)));
+  }, [removeNodeConnections]);
 
   // Bind node callbacks to node data
   const injectCallbacks = useCallback(
@@ -245,7 +249,7 @@ function MindmapEditor({ initialData }: InteractiveMindmapProps) {
     const saved = parseMindmapSnapshot(raw);
     if (saved) {
       setNodes(injectCallbacks(saved.nodes));
-      setEdges(saved.edges);
+      setEdges(restoreLegacyRelationshipLabels(saved.edges, initialData.edges));
       return;
     }
     if (raw !== null) setStorageError("The saved layout is invalid. The workspace layout was loaded.");
@@ -362,6 +366,7 @@ function MindmapEditor({ initialData }: InteractiveMindmapProps) {
               edges={visibleEdges}
               nodeTypes={nodeTypes}
               onNodesChange={onNodesChange}
+              onNodesDelete={handleCanvasNodesDelete}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onNodeClick={(_, node) => setSelectedNodeId(node.id)}
@@ -372,8 +377,7 @@ function MindmapEditor({ initialData }: InteractiveMindmapProps) {
             >
               <Background gap={24} color={themeMode === "dark" ? "#334155" : "#E2E8F0"} />
               <Controls showFitView={false} />
-              <MiniMap
-                className="diagram-minimap"
+              <GraphMiniMap
                 nodeColor={(node: Node<CustomNodeData>) => node.data.bgColor || "#3B82F6"}
                 maskColor={themeMode === "dark" ? "rgba(0, 0, 0, 0.6)" : "rgba(240, 240, 240, 0.6)"}
                 pannable

@@ -234,7 +234,7 @@ export interface GraphNode {
 export interface GraphEdge {
   source: number;
   target: number;
-  relationship_type: RelationshipType;
+  relationship_type: RelationshipType | "same_language" | "shared_tags";
   is_inferred: boolean;
 }
 

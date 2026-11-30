@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import ReactFlow, { Background, Controls, MiniMap, ReactFlowProvider, type Node } from "reactflow";
+import ReactFlow, { Background, Controls, ReactFlowProvider, type Node } from "reactflow";
 import { DiagramFrame } from "@/components/diagrams/DiagramFrame";
 import { GraphProjectList } from "@/components/diagrams/GraphProjectList";
-import { GraphViewportControls } from "@/components/diagrams/GraphViewportControls";
+import { GraphMiniMap, GraphViewportControls } from "@/components/diagrams/GraphViewportControls";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/Empty";
 import { api } from "@/lib/api/endpoints";
 import { qk } from "@/lib/api/keys";
@@ -15,7 +15,7 @@ import { EMPTY_GRAPH_FILTERS, filterGraph, layoutGraphNodes } from "@/lib/graphL
 const statusColors: Record<ProjectStatus, string> = {
   idea: "#F59E0B",
   active: "#10B981",
-  paused: "#A855F7",
+  paused: "#6B7280",
   archived: "#9CA3AF",
 };
 
@@ -62,7 +62,7 @@ function ProjectGraph({ data }: { data: GraphData }) {
                 proOptions={{ hideAttribution: true }}
               >
                 <Background gap={20} />
-                <MiniMap className="diagram-minimap" pannable zoomable />
+                <GraphMiniMap pannable zoomable />
                 <Controls showFitView={false} showInteractive={false} />
               </ReactFlow>
             </div>
@@ -92,7 +92,7 @@ export default function Graph() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Graph</h1>
         <p className="mt-1 text-fg-soft">
-          Project relationships and inferred connections via shared tags.
+          Project relationships and inferred connections based on shared attributes.
         </p>
       </div>
       {isLoading && <LoadingState />}

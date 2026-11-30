@@ -16,7 +16,7 @@ vi.mock("reactflow", async (importOriginal) => {
   const Nothing = () => null;
   return {
     ...flow,
-    default: ({ nodes, edges, children, onNodeClick, onPaneClick, onConnect }: ComponentProps<typeof ReactFlow>) => (
+    default: ({ nodes, edges, children, onNodeClick, onPaneClick, onConnect, onNodesDelete, onNodesChange }: ComponentProps<typeof ReactFlow>) => (
       <>
         {nodes?.map((node) => (
           <button key={node.id} onClick={(event) => onNodeClick?.(event, node)}>
@@ -26,6 +26,15 @@ vi.mock("reactflow", async (importOriginal) => {
         <button onClick={onPaneClick}>Canvas pane</button>
         <button onClick={() => onConnect?.({ source: "1", target: "2", sourceHandle: "right", targetHandle: "left" })}>
           Connect custom edge
+        </button>
+        <button onClick={() => {
+          const node = nodes?.[0];
+          if (node) {
+            onNodesDelete?.([node]);
+            onNodesChange?.([{ id: node.id, type: "remove" }]);
+          }
+        }}>
+          Delete focused canvas node
         </button>
         <span data-testid="flow-edges" hidden>{JSON.stringify(edges)}</span>
         {children}
@@ -135,16 +144,17 @@ it("renders directed relationship labels and distinct inferred strokes", () => {
     edges: [
       { source: 1, target: 2, relationship_type: "depends_on", is_inferred: false },
       { source: 2, target: 1, relationship_type: "part_of", is_inferred: false },
-      { source: 1, target: 2, relationship_type: "related_to", is_inferred: true },
+      { source: 1, target: 2, relationship_type: "related_to", is_inferred: false },
+      { source: 2, target: 1, relationship_type: "same_language", is_inferred: true },
     ],
   }));
   const edges = JSON.parse(screen.getByTestId("flow-edges").textContent || "[]");
   expect(edges.map(({ label, source, target }: { label: string; source: string; target: string }) => [label, source, target])).toEqual([
-    ["Depends on", "1", "2"], ["Part of", "2", "1"], ["Related to", "1", "2"],
+    ["Depends on", "1", "2"], ["Part of", "2", "1"], ["Related to", "1", "2"], ["Same language", "2", "1"],
   ]);
   expect(edges[0].markerEnd.type).toBe(MarkerType.ArrowClosed);
   expect(edges[0].style.strokeDasharray).toBeUndefined();
-  expect(edges[2].style.strokeDasharray).toBeTruthy();
+  expect(edges[3].style.strokeDasharray).toBeTruthy();
   expect(screen.getByText("Inferred relationship")).toBeTruthy();
 });
 
@@ -171,4 +181,41 @@ it("filters without deleting saved or edited nodes and includes custom nodes in 
   expect(screen.getByText("No matching nodes.")).toBeTruthy();
   click("Clear filters");
   expect(canvas().getByRole("button", { name: "Custom plan" })).toBeTruthy();
+});
+
+it("upgrades recognizable legacy relationships without moving nodes or labeling custom edges", () => {
+  const nodes = graph.nodes.map(({ id, label }, index) => ({
+    id: String(id), position: { x: 7 + index, y: 9 }, type: "editableNode", data: { label },
+  }));
+  localStorage.setItem(storageKey, JSON.stringify({
+    nodes,
+    edges: [
+      { id: "e-0-1-2", source: "1", target: "2", animated: true },
+      { id: "reactflow__edge-2-1", source: "2", target: "1" },
+    ],
+  }));
+  render(studio({
+    nodes: graph.nodes,
+    edges: [
+      { source: 1, target: 2, relationship_type: "same_language", is_inferred: true },
+      { source: 2, target: 1, relationship_type: "depends_on", is_inferred: false },
+    ],
+  }));
+  click("Save Layout");
+  const restored = JSON.parse(localStorage.getItem(storageKey) || "{}");
+  expect(restored.nodes).toEqual(nodes);
+  expect(restored.edges[0]).toMatchObject({ label: "Same language", style: { strokeDasharray: "5 4" } });
+  expect(restored.edges[1]).not.toHaveProperty("label");
+});
+
+it("deleting a filtered canvas node removes its hidden incident edges", () => {
+  render(studio({
+    nodes: graph.nodes,
+    edges: [{ source: 1, target: 2, relationship_type: "part_of", is_inferred: false }],
+  }));
+  fireEvent.change(screen.getByLabelText("Project status"), { target: { value: "active" } });
+  click("Delete focused canvas node");
+  click("Save Layout");
+  expect(screen.getByText("Saved!")).toBeTruthy();
+  expect(JSON.parse(localStorage.getItem(storageKey) || "{}").edges).toEqual([]);
 });
