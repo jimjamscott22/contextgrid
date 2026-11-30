@@ -16,6 +16,8 @@ import { Plus, RotateCcw, Save, Sparkles, Palette, Type } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EditableNode, PRESET_COLORS, type CustomNodeData } from "./EditableNode";
 import { useTheme } from "@/components/ThemeProvider";
+import type { GraphData } from "@/lib/api/types";
+import { relationshipEdge } from "@/lib/graphEdges";
 
 import { MINDMAP_STORAGE_KEY, parseMindmapSnapshot, serializeMindmapSnapshot } from "@/lib/mindmapStorage";
 
@@ -23,15 +25,8 @@ const nodeTypes = {
   editableNode: EditableNode,
 };
 
-interface OverviewData {
-  diagram_type?: string;
-  diagram?: string;
-  nodes?: Array<{ id: string | number; label: string; status?: string; type?: string }>;
-  edges?: Array<{ source: string | number; target: string | number; label?: string }>;
-}
-
 interface InteractiveMindmapProps {
-  initialData?: OverviewData;
+  initialData?: GraphData;
 }
 
 export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
@@ -172,16 +167,7 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
       };
     });
 
-    const initialEdges: Edge[] = rawEdges.map((e, idx) => ({
-      id: `e-${idx}-${e.source}-${e.target}`,
-      source: String(e.source),
-      target: String(e.target),
-      label: e.label,
-      type: "smoothstep",
-      animated: true,
-      markerEnd: { type: MarkerType.ArrowClosed },
-      style: { stroke: "#60A5FA", strokeWidth: 2 },
-    }));
+    const initialEdges = rawEdges.map(relationshipEdge);
 
     return { initialNodes, initialEdges };
   }, [initialData]);
@@ -285,7 +271,6 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
           {
             ...params,
             type: "smoothstep",
-            animated: true,
             markerEnd: { type: MarkerType.ArrowClosed },
             style: { stroke: "#60A5FA", strokeWidth: 2 },
           },
@@ -360,7 +345,11 @@ export function InteractiveMindmap({ initialData }: InteractiveMindmapProps) {
       )}
       {storageError && <p role="alert" className="p-2 text-sm text-danger">{storageError}</p>}
       {isSaved && <p role="status" className="p-2 text-sm text-success">Saved!</p>}
-      <div className="relative w-full h-[72vh] rounded-lg overflow-hidden border border-border bg-surface shadow-inner">
+      <ul aria-label="Relationship legend" className="flex flex-wrap gap-x-4 gap-y-1 px-2 pb-2 text-sm text-fg-soft">
+        <li className="flex items-center gap-2"><span aria-hidden="true" className="w-5 border-t-2 border-blue-400" /> Explicit relationship</li>
+        <li className="flex items-center gap-2"><span aria-hidden="true" className="w-5 border-t-2 border-dashed border-slate-400" /> Inferred relationship</li>
+      </ul>
+      <div className="diagram-canvas relative w-full h-[72vh] rounded-lg overflow-hidden border border-border bg-surface shadow-inner">
       <ReactFlow
         nodes={nodes}
         edges={edges}

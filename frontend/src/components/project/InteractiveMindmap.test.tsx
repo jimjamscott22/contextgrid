@@ -1,7 +1,7 @@
 import { StrictMode, type ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import ReactFlow from "reactflow";
+import ReactFlow, { MarkerType } from "reactflow";
 import type { GraphData } from "@/lib/api/types";
 import { InteractiveMindmap } from "./InteractiveMindmap";
 
@@ -16,7 +16,7 @@ vi.mock("reactflow", async (importOriginal) => {
   const Nothing = () => null;
   return {
     ...flow,
-    default: ({ nodes, children, onNodeClick, onPaneClick }: ComponentProps<typeof ReactFlow>) => (
+    default: ({ nodes, edges, children, onNodeClick, onPaneClick, onConnect }: ComponentProps<typeof ReactFlow>) => (
       <>
         {nodes?.map((node) => (
           <button key={node.id} onClick={(event) => onNodeClick?.(event, node)}>
@@ -24,6 +24,10 @@ vi.mock("reactflow", async (importOriginal) => {
           </button>
         ))}
         <button onClick={onPaneClick}>Canvas pane</button>
+        <button onClick={() => onConnect?.({ source: "1", target: "2", sourceHandle: "right", targetHandle: "left" })}>
+          Connect custom edge
+        </button>
+        <span data-testid="flow-edges" hidden>{JSON.stringify(edges)}</span>
         {children}
       </>
     ),
@@ -118,4 +122,36 @@ it("recovers if storage access fails and never reports a failed save as success"
   click("Save Layout");
   expect(screen.getByRole("alert").textContent).toContain("save");
   expect(screen.queryByText("Saved!")).toBeNull();
+});
+
+
+it("renders directed relationship labels and distinct inferred strokes", () => {
+  render(studio({
+    nodes: graph.nodes,
+    edges: [
+      { source: 1, target: 2, relationship_type: "depends_on", is_inferred: false },
+      { source: 2, target: 1, relationship_type: "part_of", is_inferred: false },
+      { source: 1, target: 2, relationship_type: "related_to", is_inferred: true },
+    ],
+  }));
+  const edges = JSON.parse(screen.getByTestId("flow-edges").textContent || "[]");
+  expect(edges.map(({ label, source, target }: { label: string; source: string; target: string }) => [label, source, target])).toEqual([
+    ["Depends on", "1", "2"], ["Part of", "2", "1"], ["Related to", "1", "2"],
+  ]);
+  expect(edges[0].markerEnd.type).toBe(MarkerType.ArrowClosed);
+  expect(edges[0].style.strokeDasharray).toBeUndefined();
+  expect(edges[2].style.strokeDasharray).toBeTruthy();
+  expect(screen.getByText("Inferred relationship")).toBeTruthy();
+});
+
+it("restores custom connections without assigning a relationship label", () => {
+  const view = render(studio(graph));
+  click("Connect custom edge");
+  click("Save Layout");
+  view.unmount();
+  render(studio(graph));
+  expect(JSON.parse(screen.getByTestId("flow-edges").textContent || "[]")).toMatchObject([
+    { source: "1", target: "2", sourceHandle: "right", targetHandle: "left" },
+  ]);
+  expect(screen.getByTestId("flow-edges").textContent).not.toContain('"label"');
 });

@@ -483,3 +483,13 @@
 .cg-markdown hr {
   @apply my-4 border-border;
 }
+
+.diagram-canvas .react-flow__edge-text {
+  fill: var(--color-fg);
+  font-size: 14px;
+}
+
+.diagram-canvas .react-flow__edge-textbg {
+  fill: var(--color-surface);
+  fill-opacity: 1;
+}
