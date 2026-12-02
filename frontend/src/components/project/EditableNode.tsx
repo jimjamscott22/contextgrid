@@ -78,6 +78,7 @@ function EditableNodeComponent({ id, data, selected }: NodeProps<CustomNodeData>
         borderStyle: "solid",
         color: currentText,
         minWidth: data.isHub ? "140px" : "120px",
+        maxWidth: "260px",
         padding: data.isHub ? "12px 18px" : "8px 14px",
       }}
     >
@@ -107,7 +108,7 @@ function EditableNodeComponent({ id, data, selected }: NodeProps<CustomNodeData>
               onChange={(e) => setLabel(e.target.value)}
               onKeyDown={handleKeyDown}
               onBlur={handleSaveLabel}
-              className="w-full text-xs font-semibold px-1 py-0.5 rounded border border-primary text-fg bg-surface shadow-inner focus:outline-none"
+              className="nodrag w-full text-sm font-semibold px-1 py-0.5 rounded border border-primary text-fg bg-surface shadow-inner focus:outline-none"
             />
             <button
               onClick={handleSaveLabel}
@@ -133,8 +134,8 @@ function EditableNodeComponent({ id, data, selected }: NodeProps<CustomNodeData>
               e.stopPropagation();
               setIsEditing(true);
             }}
-            className="cursor-pointer text-xs font-bold leading-tight select-none px-1 py-0.5 rounded hover:bg-black/5"
-            title="Double-click to edit text"
+            className="diagram-node-label cursor-pointer font-bold select-none px-1 py-0.5 rounded hover:bg-black/5"
+            title={data.label}
           >
             {data.label}
           </div>

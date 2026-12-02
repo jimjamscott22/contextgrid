@@ -483,3 +483,69 @@
 .cg-markdown hr {
   @apply my-4 border-border;
 }
+
+.diagram-canvas .react-flow__edge-text {
+  fill: var(--color-fg);
+  font-size: 14px;
+}
+
+.diagram-canvas .react-flow__edge-textbg {
+  fill: var(--color-surface);
+  fill-opacity: 1;
+}
+
+.diagram-frame:fullscreen {
+  overflow: auto;
+  border-radius: 0;
+}
+
+.diagram-layout {
+  display: grid;
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.diagram-canvas {
+  height: clamp(18rem, 55vh, 44rem);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.diagram-node-label {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+@media (min-width: 1200px) {
+  .diagram-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
+  }
+}
+
+@media (max-width: 639px) {
+  .diagram-canvas .diagram-minimap {
+    display: none;
+  }
+}
+
+.mermaid-viewport {
+  height: clamp(16rem, 55vh, 42rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.mermaid-graphic > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none !important;
+}
