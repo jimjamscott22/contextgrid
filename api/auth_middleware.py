@@ -47,4 +47,7 @@ class BearerTokenAuthMiddleware(BaseHTTPMiddleware):
             if query_token and secrets.compare_digest(query_token, config.API_TOKEN):
                 return await call_next(request)
 
-        return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+        headers = None
+        if request.url.path == "/api/github/repositories":
+            headers = {"Cache-Control": "no-store"}
+        return JSONResponse(status_code=401, content={"detail": "Unauthorized"}, headers=headers)

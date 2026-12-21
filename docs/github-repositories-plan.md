@@ -6,18 +6,18 @@ Deliver a read-only repository browser in the React navbar. Reuse FastAPI, HTTPX
 
 ## 1. Retrieve owned repositories
 
-- [ ] Start with mocked HTTPX tests in `tests/test_github_repositories.py`. Cover empty results, a full 100-item page followed by another page, duplicate IDs, mixed case, private entries, archives and forks. Put the alphabetically first name on the last page.
-- [ ] Extend `api/github.py` with a typed async listing function. Reuse the GitHub request conventions and `config.GITHUB_TOKEN` from `api/config.py`. Keep token-free public previews working. Avoid calling the preview or file-tree routines for each row.
-- [ ] Request `https://api.github.com/user/repos?affiliation=owner&per_page=100` with a bounded timeout. Read the next page number from each validated Link header and rebuild the request against the fixed endpoint. Reject unexpected destinations, redirects and repeated pages before forwarding credentials.
-- [ ] Validate required fields and canonical HTTPS GitHub repository links. Deduplicate by numeric ID, then sort by `(name.casefold(), id)`. Treat malformed data or a later page failure as an error for the entire operation.
+- [x] Start with mocked HTTPX tests in `tests/test_github_repositories.py`. Cover empty results, a full 100-item page followed by another page, duplicate IDs, mixed case, private entries, archives and forks. Put the alphabetically first name on the last page.
+- [x] Extend `api/github.py` with a typed async listing function. Reuse the GitHub request conventions and `config.GITHUB_TOKEN` from `api/config.py`. Keep token-free public previews working. Avoid calling the preview or file-tree routines for each row.
+- [x] Request `https://api.github.com/user/repos?affiliation=owner&per_page=100` with a bounded timeout. Read the next page number from each validated Link header and rebuild the request against the fixed endpoint. Reject unexpected destinations, redirects and repeated pages before forwarding credentials.
+- [x] Validate required fields and canonical HTTPS GitHub repository links. Deduplicate by numeric ID, then sort by `(name.casefold(), id)`. Treat malformed data or a later page failure as an error for the entire operation.
 
 **Checkpoint** A mocked multi-page response produces one ordered list. The request count equals the page count and no repository contents are fetched.
 
 ## 2. Expose the FastAPI endpoint
 
-- [ ] Define repository and list response models in `api/models.py` using the four fields in the spec. Register `GET /api/github/repositories` in `api/server.py` before the SPA fallback. Apply the existing bearer middleware and disable HTTP caching.
-- [ ] Check for missing configuration before contacting GitHub. Map errors using the spec. Distinguish GitHub rate-limit responses from ordinary 403 errors using rate-limit and retry headers. Reserve 401 for ContextGrid authentication.
-- [ ] Exercise the route with mocked GitHub responses. Check status codes, response shape, retry hints, absent credentials, invalid pagination, timeouts and redaction of a sentinel token in logs and response bodies. Verify failed ContextGrid authentication makes zero upstream requests.
+- [x] Define repository and list response models in `api/models.py` using the four fields in the spec. Register `GET /api/github/repositories` in `api/server.py` before the SPA fallback. Apply the existing bearer middleware and disable HTTP caching.
+- [x] Check for missing configuration before contacting GitHub. Map errors using the spec. Distinguish GitHub rate-limit responses from ordinary 403 errors using rate-limit and retry headers. Reserve 401 for ContextGrid authentication.
+- [x] Exercise the route with mocked GitHub responses. Check status codes, response shape, retry hints, absent credentials, invalid pagination, timeouts and redaction of a sentinel token in logs and response bodies. Verify failed ContextGrid authentication makes zero upstream requests.
 
 **Checkpoint** The route passes its contract tests and `tests/test_github_preview.py` still passes.
 
