@@ -28,6 +28,7 @@ No accounts required. No cloud dependency. Your data, your control.
 - Timestamped notes and reflections
 - Tag-based organization and filtering
 - REST API (FastAPI) for programmatic and cross-device access
+- Searchable GitHub repository browser with public/private visibility and project form autofill
 - MySQL/MariaDB storage
 - Command-line interface
 - Two web frontends:
@@ -185,12 +186,37 @@ All configuration is via environment variables, typically in `.env`. See `.env.e
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Connection pool | `5` / `10` |
 | `API_TOKEN` | Optional bearer token for `/api/*` and `/uploads` (required when binding to a non-loopback `API_HOST`) | unset (no auth) |
 | `VITE_API_TOKEN` | Same value as `API_TOKEN` for the React SPA dev/build | unset |
+| `GITHUB_TOKEN` | Server-side token for browsing owned GitHub repositories and previewing private repos | unset |
 | `ALLOWED_ORIGINS` | CORS allowlist (comma-separated) | localhost dev + prod ports |
 | `MAX_UPLOAD_BYTES` | Max screenshot upload size | 10 MB |
 | `MAX_README_BYTES` | Max README snapshot size | 1 MB |
 | `SLOW_REQUEST_MS` | Threshold for slow-request WARN logs | `200` |
 
 The same `DB_*` variables are used by both the API server and the CLI in direct mode. The older `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_DATABASE` names are still accepted as aliases.
+
+### GitHub repository browser
+
+To enable **GitHub repositories** in the React navbar, create a fine-grained
+personal access token for your personal GitHub account with read-only repository
+metadata access. Select all repositories to see everything the token can read,
+including public and private repositories, forks and archives. A token limited
+to selected repositories may omit new private repositories. Preserve any
+additional read permissions you use for private-repository autofill previews.
+
+Set `GITHUB_TOKEN` in the server's `.env` file and restart FastAPI (stop and
+rerun your usual `start.sh` or `start.bat` command). Reload ContextGrid after
+changing the token or account to discard repository names cached in browser
+memory. Without a token, public repository autofill continues to work.
+
+The browser lists only repositories owned by the token's account. Search locally,
+open repositories in new tabs, or use Refresh to bypass the five-minute cache.
+See the [repository listing API](docs/API.md#list-owned-repositories) for details.
+
+**Shared visibility:** every client with access to the listing endpoint can see
+private repository names and URLs visible to the configured token. Use a trusted
+personal deployment. For network access, configure `API_TOKEN` and restrict
+access to the frontend as well, since the shared API token is bundled with the
+React app. Keep `GITHUB_TOKEN` exclusively on the server.
 
 ---
 

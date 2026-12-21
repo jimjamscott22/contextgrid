@@ -1,6 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 interface DialogProps {
@@ -10,6 +10,7 @@ interface DialogProps {
   description?: string;
   children: ReactNode;
   className?: string;
+  onCloseAutoFocus?: ComponentPropsWithoutRef<typeof DialogPrimitive.Content>["onCloseAutoFocus"];
 }
 
 export function Dialog({
@@ -19,12 +20,14 @@ export function Dialog({
   description,
   children,
   className,
+  onCloseAutoFocus,
 }: DialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             "fixed left-1/2 top-1/2 z-[151] w-[min(40rem,92vw)] -translate-x-1/2 -translate-y-1/2",
             "max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-surface p-6 shadow-xl",

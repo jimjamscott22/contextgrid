@@ -6,6 +6,7 @@ import type {
   CommandListResponse,
   Command,
   GitHubRepoPreview,
+  GitHubRepositoryList,
   GraphData,
   Link,
   LinkInput,
@@ -262,6 +263,9 @@ export const api = {
       method: "POST",
       body: source ? { source } : {},
     }),
+
+  githubRepositories: (signal?: AbortSignal) =>
+    request<GitHubRepositoryList>("/api/github/repositories", { signal }),
 
   githubPreview: (url: string) =>
     request<GitHubRepoPreview>("/api/github/preview", { query: { url } }),

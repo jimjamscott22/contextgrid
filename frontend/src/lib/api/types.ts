@@ -404,3 +404,14 @@ export interface TouchResponse {
   message: string;
   last_worked_at: string;
 }
+
+export interface GitHubRepository {
+  id: number;
+  name: string;
+  html_url: string;
+  private: boolean;
+}
+
+export interface GitHubRepositoryList {
+  repositories: GitHubRepository[];
+}
