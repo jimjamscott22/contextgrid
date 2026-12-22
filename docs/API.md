@@ -526,6 +526,55 @@ one level deep), else GitHub topics, else the top three languages;
 - `429` — GitHub rate limit reached; set `GITHUB_TOKEN`
 - `502` — GitHub unreachable or erroring, or the configured `GITHUB_TOKEN` was rejected
 
+### List Owned Repositories
+
+#### `GET /api/github/repositories`
+
+Returns all repositories owned by the personal GitHub account authenticated by
+the server's `GITHUB_TOKEN`, including private repositories, forks and archives
+visible to the token. The route accepts no account, token or pagination parameters.
+It follows GitHub pagination, deduplicates by repository ID, and sorts by
+case-insensitive repository name and then ID. A failed page fails the entire
+request. Repository data is read-only and nothing is saved to ContextGrid.
+Responses use `Cache-Control: no-store`.
+
+**Response:**
+
+```json
+{
+  "repositories": [
+    {
+      "id": 101,
+      "name": "Alpha",
+      "html_url": "https://github.com/example/Alpha",
+      "private": false
+    }
+  ]
+}
+```
+
+**Errors:**
+
+| Status | Meaning |
+| --- | --- |
+| `401` | ContextGrid API authentication failed |
+| `403` | GitHub rejected the token or denied access |
+| `429` | GitHub rate limit reached; the detail includes the retry time when available |
+| `502` | GitHub unreachable, invalid response or pagination, or upstream error |
+| `503` | Server `GITHUB_TOKEN` is missing |
+| `504` | GitHub request timed out |
+
+Use a fine-grained personal access token with read-only repository metadata
+permission. Tokens limited to selected repositories may omit new private
+repositories. Preserve permissions required for private-repository preview as
+well. Set `GITHUB_TOKEN` in the server's `.env` and restart FastAPI.
+
+All clients authorized to call this endpoint see the same repository names and
+links, including private ones. Restrict the API and frontend to trusted users.
+The React browser caches repository data in memory for five minutes after a
+successful request. Reload ContextGrid when changing accounts. See the
+[setup guide](../README.md#github-repository-browser).
+
 ---
 
 ## Error Codes

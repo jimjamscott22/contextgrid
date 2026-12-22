@@ -11,9 +11,12 @@ import json
 import re
 import sys
 from typing import Any, Dict, List, Optional, Set, Tuple
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
+from datetime import datetime, timezone
 
 import httpx
+
+from api.models import GitHubRepository
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -547,3 +550,137 @@ def fetch_repo_preview(
         return _fetch_preview(client, owner, repo, token)
     with httpx.Client(base_url=GITHUB_API_BASE, timeout=_GITHUB_TIMEOUT) as own_client:
         return _fetch_preview(own_client, owner, repo, token)
+
+
+# =========================
+# Owned repository listing
+# =========================
+
+_REPOSITORIES_URL = GITHUB_API_BASE + "/user/repos"
+_REPOSITORY_LINK = re.compile(
+    r"https://github\.com/(" + _NAME + r")/(" + _NAME + r")"
+)
+_PAGE_LINK = re.compile(r'<([^<>]+)>;\s*rel="([^"\s]+)"')
+
+
+def _listing_error(response: httpx.Response) -> GitHubError:
+    """Translate listing failures without exposing any upstream body or header."""
+    status = response.status_code
+    retry_after = response.headers.get("Retry-After", "")
+    remaining = response.headers.get("X-RateLimit-Remaining")
+    if status == 429 or (status == 403 and (remaining == "0" or retry_after)):
+        detail = "GitHub rate limit reached."
+        if re.fullmatch(r"[0-9]{1,10}", retry_after):
+            detail += f" Retry after {int(retry_after)} seconds."
+        elif remaining == "0":
+            reset = response.headers.get("X-RateLimit-Reset", "")
+            if re.fullmatch(r"[0-9]{1,10}", reset):
+                retry_time = datetime.fromtimestamp(int(reset), timezone.utc)
+                detail += f" Retry after {retry_time:%Y-%m-%d %H:%M:%S UTC}."
+        return GitHubError(429, detail)
+    if status in (401, 403):
+        return GitHubError(403, "GitHub denied access. Check GITHUB_TOKEN expiration and repository permissions.")
+    return GitHubError(502, "GitHub could not return the owned repository list. Try again.")
+
+
+def _next_repository_page(response: httpx.Response, seen: Set[int]) -> Optional[int]:
+    """Validate GitHub pagination and return only the next positive page number."""
+    link = response.headers.get("Link")
+    if not link:
+        return None
+
+    error = GitHubError(502, "GitHub returned invalid repository pagination.")
+    next_page: Optional[int] = None
+    for part in link.split(","):
+        match = _PAGE_LINK.fullmatch(part.strip())
+        if not match:
+            raise error
+        destination, relation = match.groups()
+        if relation != "next":
+            continue
+        try:
+            parsed = urlsplit(destination)
+            params = parse_qs(parsed.query, strict_parsing=True, keep_blank_values=True)
+        except ValueError:
+            raise error from None
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc != "api.github.com"
+            or parsed.path != "/user/repos"
+            or parsed.fragment
+            or set(params) - {"page", "affiliation", "per_page"}
+            or params.get("affiliation", ["owner"]) != ["owner"]
+            or params.get("per_page", ["100"]) != ["100"]
+        ):
+            raise error
+        values = params.get("page", [])
+        if len(values) != 1 or not re.fullmatch(r"[1-9][0-9]{0,9}", values[0]):
+            raise error
+        page = int(values[0])
+        if next_page is not None or page in seen or page != max(seen) + 1:
+            raise error
+        next_page = page
+    return next_page
+
+
+def _repository_from_json(value: Any) -> GitHubRepository:
+    """Validate required listing fields and their canonical GitHub link."""
+    error = GitHubError(502, "GitHub returned invalid repository data.")
+    if not isinstance(value, dict):
+        raise error
+    repo_id = value.get("id")
+    name = value.get("name")
+    url = value.get("html_url")
+    private = value.get("private")
+    if (
+        type(repo_id) is not int or repo_id <= 0
+        or not isinstance(name, str)
+        or not isinstance(url, str)
+        or type(private) is not bool
+    ):
+        raise error
+    match = _REPOSITORY_LINK.fullmatch(url)
+    if not match or match.group(2) != name or any(
+        set(segment) == {"."} for segment in match.groups()
+    ):
+        raise error
+    return GitHubRepository(id=repo_id, name=name, html_url=url, private=private)
+
+
+async def fetch_owned_repositories(token: Optional[str]) -> List[GitHubRepository]:
+    """Retrieve all owned repositories visible to the server's GitHub token.
+
+    A failed or malformed page fails the complete listing. Credentials are only
+    sent to the fixed GitHub endpoint and redirects are never followed.
+    """
+    if not token:
+        raise GitHubError(503, "Set GITHUB_TOKEN on the server and restart FastAPI to browse repositories.")
+    repositories: Dict[int, GitHubRepository] = {}
+    seen: Set[int] = set()
+    page: Optional[int] = 1
+    async with httpx.AsyncClient(timeout=_GITHUB_TIMEOUT, follow_redirects=False) as client:
+        while page is not None:
+            seen.add(page)
+            try:
+                response = await client.get(
+                    _REPOSITORIES_URL,
+                    params={"affiliation": "owner", "per_page": 100, "page": page},
+                    headers=_headers(token),
+                )
+            except httpx.TimeoutException:
+                raise GitHubError(504, "GitHub timed out. Try again.") from None
+            except httpx.RequestError:
+                raise GitHubError(502, "Could not reach GitHub. Try again.") from None
+            if not response.is_success:
+                raise _listing_error(response)
+            try:
+                rows = response.json()
+            except ValueError:
+                raise GitHubError(502, "GitHub returned invalid repository data.") from None
+            if not isinstance(rows, list):
+                raise GitHubError(502, "GitHub returned invalid repository data.")
+            for row in rows:
+                repository = _repository_from_json(row)
+                repositories.setdefault(repository.id, repository)
+            page = _next_repository_page(response, seen)
+    return sorted(repositories.values(), key=lambda row: (row.name.casefold(), row.id))

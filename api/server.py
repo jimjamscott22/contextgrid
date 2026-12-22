@@ -3,7 +3,7 @@ ContextGrid API Server
 FastAPI application providing REST API for project management
 """
 
-from fastapi import FastAPI, HTTPException, Query, UploadFile, File, Request
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -38,9 +38,9 @@ from api.models import (
     TaskNoteResponse, TaskListResponse,
     MermaidResponse,
     ReadmeSnapshotResponse, ReadmeAttachResponse,
-    GitHubRepoPreview,
+    GitHubRepoPreview, GitHubRepositoryList,
 )
-from api.github import GitHubError, fetch_repo_preview
+from api.github import GitHubError, fetch_repo_preview, fetch_owned_repositories
 from api.github import parse_github_url as _parse_github_url
 from api.config import config
 from api.middleware import RequestTimingMiddleware
@@ -1503,6 +1503,21 @@ def github_preview(url: str = Query(..., min_length=1, max_length=500)):
         return fetch_repo_preview(owner, repo, config.GITHUB_TOKEN)
     except GitHubError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
+
+
+@app.get("/api/github/repositories", response_model=GitHubRepositoryList)
+async def github_repositories(response: Response) -> GitHubRepositoryList:
+    """List repositories owned by the account authenticated by GITHUB_TOKEN."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        repositories = await fetch_owned_repositories(config.GITHUB_TOKEN)
+    except GitHubError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+            headers={"Cache-Control": "no-store"},
+        ) from None
+    return GitHubRepositoryList(repositories=repositories)
 
 
 # =========================

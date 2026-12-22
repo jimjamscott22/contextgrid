@@ -1,6 +1,6 @@
 # GitHub repository browser — specification
 
-**Status** Proposed for the React app · [Implementation plan](github-repositories-plan.md)
+**Status** Implemented for the React app · [Implementation plan](github-repositories-plan.md)
 
 From any ContextGrid page, open a searchable A–Z list of your GitHub repositories and follow a link without losing your place in ContextGrid.
 

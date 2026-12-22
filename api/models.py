@@ -4,7 +4,7 @@ These models define the structure of data exchanged via the API.
 """
 
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional
+from typing import List, Optional
 from datetime import datetime
 from urllib.parse import urlparse
 
@@ -599,6 +599,19 @@ class GitHubRepoPreview(BaseModel):
     stack: Optional[str] = None
     stack_source: Optional[str] = Field(None, pattern="^(manifests|topics|languages)$")
     package_manager: Optional[str] = None
+
+
+class GitHubRepository(BaseModel):
+    """An owned repository visible to the configured GitHub token."""
+    id: int
+    name: str
+    html_url: str
+    private: bool
+
+
+class GitHubRepositoryList(BaseModel):
+    """Complete, sorted list of repositories visible to the token."""
+    repositories: List[GitHubRepository]
 
 
 # =========================

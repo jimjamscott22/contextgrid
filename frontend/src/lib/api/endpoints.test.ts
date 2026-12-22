@@ -48,3 +48,23 @@ describe("api.githubPreview", () => {
     expect(init.method).toBe("GET");
   });
 });
+
+describe("api.githubRepositories", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("requests the complete list with the caller's cancellation signal", async () => {
+    const signal = new AbortController().signal;
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"repositories":[]}', {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await api.githubRepositories(signal)).toEqual({ repositories: [] });
+    expect(fetchMock).toHaveBeenCalledWith("/api/github/repositories", expect.objectContaining({
+      method: "GET",
+      signal,
+      body: undefined,
+    }));
+  });
+});
