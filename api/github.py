@@ -394,6 +394,21 @@ def _headers(token: Optional[str], accept: str = _JSON_ACCEPT) -> Dict[str, str]
     return headers
 
 
+def _is_rate_limited(response: httpx.Response) -> bool:
+    """
+    Tell a rate limit apart from a permission failure.
+
+    GitHub reports some limits as 403, marked by an exhausted quota or a
+    ``Retry-After`` header.
+    """
+    if response.status_code == 429:
+        return True
+    return response.status_code == 403 and (
+        response.headers.get("X-RateLimit-Remaining") == "0"
+        or bool(response.headers.get("Retry-After"))
+    )
+
+
 def _repo_error(response: httpx.Response, owner: str, repo: str, token: Optional[str]) -> GitHubError:
     """Map a failed ``GET /repos/{owner}/{repo}`` response to a GitHubError."""
     status = response.status_code
@@ -409,7 +424,7 @@ def _repo_error(response: httpx.Response, owner: str, repo: str, token: Optional
             502,
             "GitHub rejected the configured GITHUB_TOKEN. Fix or remove it in .env.",
         )
-    if status == 429 or (status == 403 and response.headers.get("X-RateLimit-Remaining") == "0"):
+    if _is_rate_limited(response):
         return GitHubError(
             429,
             "GitHub rate limit reached. Try again later, or set GITHUB_TOKEN in .env "
@@ -568,7 +583,7 @@ def _listing_error(response: httpx.Response) -> GitHubError:
     status = response.status_code
     retry_after = response.headers.get("Retry-After", "")
     remaining = response.headers.get("X-RateLimit-Remaining")
-    if status == 429 or (status == 403 and (remaining == "0" or retry_after)):
+    if _is_rate_limited(response):
         detail = "GitHub rate limit reached."
         if re.fullmatch(r"[0-9]{1,10}", retry_after):
             detail += f" Retry after {int(retry_after)} seconds."

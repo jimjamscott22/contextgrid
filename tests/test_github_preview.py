@@ -376,6 +376,18 @@ def test_fetch_rate_limited_becomes_429(status):
     assert "GITHUB_TOKEN" in exc.value.detail
 
 
+def test_fetch_403_with_retry_after_becomes_429():
+    client = _make_client({
+        BASE: lambda r: httpx.Response(
+            403, headers={"Retry-After": "60", "X-RateLimit-Remaining": "4999"}, json={}
+        ),
+    })
+    with pytest.raises(GitHubError) as exc:
+        fetch_repo_preview("jimjamscott22", "contextgrid", None, client=client)
+    assert exc.value.status_code == 429
+    assert "rate limit" in exc.value.detail
+
+
 def test_fetch_other_403_is_502():
     client = _make_client({BASE: lambda r: httpx.Response(403, json={"message": "Forbidden"})})
     with pytest.raises(GitHubError) as exc:
