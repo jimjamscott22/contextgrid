@@ -84,7 +84,11 @@ Configure clients to match:
 - **React SPA**: `VITE_API_TOKEN` with the same value (see `frontend/.env` or your shell when running `npm run dev`)
 - **Jinja UI**: `API_TOKEN` in `.env` (server-side calls and upload URLs)
 
-The server **refuses to start** when `API_HOST` is non-loopback and `API_TOKEN` is missing.
+The server **refuses to start** when `API_HOST` is non-loopback and `API_TOKEN` is missing. This check reads `API_HOST`, not uvicorn's `--host` flag, so keep the two the same.
+
+To reach the server by a name other than `localhost` (for example `http://mybox.lan:8003`), add that name to `ALLOWED_HOSTS`. Writes from browser pages on other origins are rejected unless the origin is in `ALLOWED_ORIGINS`.
+
+The Vite dev server and Jinja UI listen on loopback only. They have no login, so do not expose them to a network.
 
 ---
 
@@ -130,7 +134,7 @@ Edit `.env` with your database credentials (see [Configuration](#configuration))
 **API server** (required for API mode and both web UIs):
 
 ```bash
-uv run uvicorn api.server:app --host 0.0.0.0 --port 8003
+uv run uvicorn api.server:app --host 127.0.0.1 --port 8003
 # or: bash start.sh (Linux/Mac) / start.bat (Windows)
 ```
 
@@ -153,7 +157,7 @@ when changing frontend dependencies or styling.
 
 ```bash
 bash scripts/build_frontend.sh
-uv run uvicorn api.server:app --host 0.0.0.0 --port 8003
+uv run uvicorn api.server:app --host 127.0.0.1 --port 8003
 ```
 
 **Legacy Jinja2 UI** (separate terminal):
@@ -179,7 +183,7 @@ All configuration is via environment variables, typically in `.env`. See `.env.e
 | `USE_API` | `true`: CLI uses the API server. `false`: CLI connects directly to the DB | `true` |
 | `API_URL` | API server URL used by the CLI | `http://localhost:8003` |
 | `API_ENDPOINT` | API server URL used by the Jinja2 UI | `http://localhost:8003` |
-| `API_HOST` / `API_PORT` | API server bind address and port | `0.0.0.0` / `8003` |
+| `API_HOST` / `API_PORT` | API server bind address and port | `127.0.0.1` / `8003` |
 | `DB_HOST` / `DB_PORT` | MySQL/MariaDB host and port | `localhost` / `3306` |
 | `DB_NAME` | Database name | `contextgrid` |
 | `DB_USER` / `DB_PASSWORD` | Database credentials | — (required) |
@@ -187,7 +191,8 @@ All configuration is via environment variables, typically in `.env`. See `.env.e
 | `API_TOKEN` | Optional bearer token for `/api/*` and `/uploads` (required when binding to a non-loopback `API_HOST`) | unset (no auth) |
 | `VITE_API_TOKEN` | Same value as `API_TOKEN` for the React SPA dev/build | unset |
 | `GITHUB_TOKEN` | Server-side token for browsing owned GitHub repositories and previewing private repos | unset |
-| `ALLOWED_ORIGINS` | CORS allowlist (comma-separated) | localhost dev + prod ports |
+| `ALLOWED_ORIGINS` | Browser origins allowed to read (CORS) and write (comma-separated) | localhost and 127.0.0.1, dev + prod ports |
+| `ALLOWED_HOSTS` | Extra hostnames the servers answer to (comma-separated); localhost and IP addresses always work | unset |
 | `MAX_UPLOAD_BYTES` | Max screenshot upload size | 10 MB |
 | `MAX_README_BYTES` | Max README snapshot size | 1 MB |
 | `SLOW_REQUEST_MS` | Threshold for slow-request WARN logs | `200` |

@@ -47,6 +47,7 @@ from api.middleware import RequestTimingMiddleware
 from api.auth_middleware import BearerTokenAuthMiddleware
 from api import db
 from src.utils.paths import get_base_dir
+from src.utils.request_guard import RequestGuardMiddleware
 
 
 MAX_PROJECT_LIST_LIMIT = 50
@@ -106,6 +107,13 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+# Added last so it is outermost and runs before CORS, auth and routing.
+app.add_middleware(
+    RequestGuardMiddleware,
+    allowed_hosts=config.ALLOWED_HOSTS,
+    allowed_origins=config.ALLOWED_ORIGINS,
 )
 
 

@@ -662,7 +662,7 @@ The following features are planned for future versions:
    DB_NAME=contextgrid
    DB_USER=contextgrid_user
    DB_PASSWORD=your_password
-   API_HOST=0.0.0.0
+   API_HOST=127.0.0.1
    API_PORT=8003
    ```
 

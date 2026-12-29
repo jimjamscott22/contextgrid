@@ -1,4 +1,9 @@
 # tests/conftest.py
+import os
+
+# TestClient sends "Host: testserver"; set before any app module reads config.
+os.environ["ALLOWED_HOSTS"] = "testserver"
+
 import pytest
 from unittest.mock import patch
 from fastapi.testclient import TestClient

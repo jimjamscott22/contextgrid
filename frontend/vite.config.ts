@@ -24,7 +24,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: "0.0.0.0",
+    // Loopback only: the proxy below would otherwise expose the API to the network.
+    host: "127.0.0.1",
     proxy: {
       "/api": {
         target: process.env.API_ENDPOINT || "http://localhost:8003",

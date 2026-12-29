@@ -24,6 +24,7 @@ src_path = Path(__file__).resolve().parent.parent / "src"
 if str(src_path) not in sys.path:
     sys.path.insert(0, str(src_path))
 from src.utils.paths import get_base_dir
+from src.utils.request_guard import RequestGuardMiddleware, allowed_hosts_from_env
 from src.project_types import (
     PROJECT_TYPE_LABELS,
     PROJECT_TYPE_VALUES,
@@ -49,6 +50,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+app.add_middleware(RequestGuardMiddleware, allowed_hosts=allowed_hosts_from_env())
 
 logger = logging.getLogger(__name__)
 
@@ -1137,4 +1140,5 @@ async def diagrams_view(request: Request):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8081)
+    # Loopback only: this UI has no login and forwards requests to the API.
+    uvicorn.run(app, host="127.0.0.1", port=8081)

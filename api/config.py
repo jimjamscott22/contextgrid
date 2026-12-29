@@ -15,6 +15,7 @@ src_path = Path(__file__).resolve().parent.parent / "src"
 if str(src_path) not in sys.path:
     sys.path.insert(0, str(src_path))
 from src.utils.paths import get_base_dir
+from src.utils.request_guard import allowed_hosts_from_env
 
 # Load environment variables from .env file if it exists
 BASE_DIR = get_base_dir()
@@ -49,10 +50,14 @@ class Config:
     ALLOWED_ORIGINS: List[str] = [
         o.strip()
         for o in os.getenv(
-            "ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:8003"
+            "ALLOWED_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173,"
+            "http://localhost:8003,http://127.0.0.1:8003",
         ).split(",")
         if o.strip()
     ]
+    # Hostnames accepted besides localhost and IP addresses (DNS rebinding guard).
+    ALLOWED_HOSTS: List[str] = allowed_hosts_from_env()
     MAX_UPLOAD_BYTES: int = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))   # 10 MB
     MAX_README_BYTES: int = int(os.getenv("MAX_README_BYTES", str(1 * 1024 * 1024)))    # 1 MB
 
