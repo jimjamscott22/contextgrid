@@ -1,29 +1,39 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
-import { request } from "./client";
+import { request, UNAUTHORIZED_EVENT } from "./client";
 
-describe("request auth header", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
+function stubResponse(status: number) {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: status < 400,
+    status,
+    headers: new Headers({ "content-type": "application/json" }),
+    json: async () => ({ detail: "x" }),
   });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
-  it("sends Authorization when VITE_API_TOKEN is set", async () => {
-    vi.stubEnv("VITE_API_TOKEN", "frontend-test-token");
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: new Headers({ "content-type": "application/json" }),
-      json: async () => ({ ok: true }),
-    });
-    vi.stubGlobal("fetch", fetchMock);
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
-    await request("/api/health");
+it("never sends a build-time token", async () => {
+  vi.stubEnv("VITE_API_TOKEN", "frontend-test-token");
+  const fetchMock = stubResponse(200);
 
-    expect(fetchMock).toHaveBeenCalledOnce();
-    const init = fetchMock.mock.calls[0][1] as RequestInit;
-    expect(init.headers).toMatchObject({
-      Authorization: "Bearer frontend-test-token",
-    });
-  });
+  await request("/api/health");
+
+  expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("frontend-test-token");
+});
+
+it.each([[401, 1], [403, 0], [500, 0]])("on %i announces sign-out %i times", async (status, times) => {
+  stubResponse(status);
+  const listener = vi.fn();
+  window.addEventListener(UNAUTHORIZED_EVENT, listener);
+
+  await expect(request("/api/health")).rejects.toThrow();
+
+  window.removeEventListener(UNAUTHORIZED_EVENT, listener);
+  expect(listener).toHaveBeenCalledTimes(times);
 });

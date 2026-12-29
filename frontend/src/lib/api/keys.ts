@@ -1,4 +1,5 @@
 export const qk = {
+  session: ["session"] as const,
   githubRepositories: ["github-repositories"] as const,
   projects: (filters?: Record<string, unknown>) =>
     ["projects", filters ?? {}] as const,

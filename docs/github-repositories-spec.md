@@ -63,7 +63,7 @@ For missing configuration, also clear previous results. Use a safe human-readabl
 ## Privacy and deployment
 
 - Use a fine-grained personal access token with read-only repository metadata access for listing. Preserve any additional permissions needed by the existing preview feature. Keep the token on the server, out of client builds, logs and responses.
-- Every client with access to this endpoint can see the same private repository names and links. Use a trusted personal deployment. Keep the existing non-loopback `API_TOKEN` requirement and restrict access to the frontend as well, since its shared API token is bundled with the app.
+- Every client with access to this endpoint can see the same private repository names and links. Use a trusted personal deployment. Keep the existing non-loopback `API_TOKEN` requirement; the frontend asks for that token at sign-in and never bundles it.
 - Send `Cache-Control: no-store`. Do not persist results in local storage, the database or a service worker. Cached names may remain visible until refresh or eviction. Reload the app after changing accounts.
 
 ## Release checks

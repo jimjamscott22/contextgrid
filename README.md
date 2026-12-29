@@ -76,12 +76,12 @@ API_HOST=0.0.0.0
 API_TOKEN=your-long-random-secret
 ```
 
-All `/api/*` requests must send `Authorization: Bearer your-long-random-secret`. Protected `/uploads/*` URLs accept the same bearer header or a `?token=` query parameter (used by screenshot thumbnails in the web UIs).
+All `/api/*` requests must send `Authorization: Bearer your-long-random-secret`. Protected `/uploads/*` URLs accept the same bearer header or a `?token=` query parameter (used by screenshot thumbnails in the Jinja UI). Both also accept the browser session cookie described below.
 
 Configure clients to match:
 
 - **CLI** (API mode): `API_TOKEN` in `.env`
-- **React SPA**: `VITE_API_TOKEN` with the same value (see `frontend/.env` or your shell when running `npm run dev`)
+- **React SPA**: nothing to configure. Paste the token into the sign-in screen; the server sets a 30-day cookie that page scripts cannot read. Changing `API_TOKEN` signs out every browser. Over plain HTTP, others on the network could still intercept the token or cookie, so use HTTPS on networks you do not trust.
 - **Jinja UI**: `API_TOKEN` in `.env` (server-side calls and upload URLs)
 
 The server **refuses to start** when `API_HOST` is non-loopback and `API_TOKEN` is missing. This check reads `API_HOST`, not uvicorn's `--host` flag, so keep the two the same.
@@ -189,7 +189,6 @@ All configuration is via environment variables, typically in `.env`. See `.env.e
 | `DB_USER` / `DB_PASSWORD` | Database credentials | — (required) |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Connection pool | `5` / `10` |
 | `API_TOKEN` | Optional bearer token for `/api/*` and `/uploads` (required when binding to a non-loopback `API_HOST`) | unset (no auth) |
-| `VITE_API_TOKEN` | Same value as `API_TOKEN` for the React SPA dev/build | unset |
 | `GITHUB_TOKEN` | Server-side token for browsing owned GitHub repositories and previewing private repos | unset |
 | `ALLOWED_ORIGINS` | Browser origins allowed to read (CORS) and write (comma-separated) | localhost and 127.0.0.1, dev + prod ports |
 | `ALLOWED_HOSTS` | Extra hostnames the servers answer to (comma-separated); localhost and IP addresses always work | unset |

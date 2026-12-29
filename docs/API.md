@@ -8,7 +8,7 @@ The ContextGrid API is a RESTful API built with FastAPI that provides access to 
 
 ## Authentication
 
-Authentication is optional. When `API_TOKEN` is set in the server environment, all `/api/*` routes require `Authorization: Bearer <API_TOKEN>`. `/uploads/*` accepts the same bearer header or `?token=<API_TOKEN>` for browser `<img>` tags. When `API_HOST` binds to a non-loopback address, `API_TOKEN` is required or the server will not start.
+Authentication is optional. When `API_TOKEN` is set in the server environment, all `/api/*` routes require `Authorization: Bearer <API_TOKEN>`. `/uploads/*` accepts the same bearer header or `?token=<API_TOKEN>` for browser `<img>` tags. Both also accept the session cookie set by `POST /api/auth/login` (body `{"token": "<API_TOKEN>"}`), which the React app uses; `POST /api/auth/logout` clears it and `GET /api/auth/session` reports the sign-in state. When `API_HOST` binds to a non-loopback address, `API_TOKEN` is required or the server will not start.
 
 ## Response Formats
 
