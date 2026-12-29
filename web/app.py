@@ -19,10 +19,10 @@ from urllib.parse import urlparse
 import httpx
 from dotenv import load_dotenv
 
-# Add src to python path to allow importing src.utils
-src_path = Path(__file__).resolve().parent.parent / "src"
-if str(src_path) not in sys.path:
-    sys.path.insert(0, str(src_path))
+# Add project root to path so "src" is importable when running this file directly
+project_root = Path(__file__).resolve().parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 from src.utils.paths import get_base_dir
 from src.utils.request_guard import RequestGuardMiddleware, allowed_hosts_from_env
 from src.project_types import (
