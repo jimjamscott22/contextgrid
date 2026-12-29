@@ -14,12 +14,15 @@ const PAYLOAD = `a" onmouseover="alert(1)" x='y' &quot;<img src=x onerror=alert(
 
 /** Load the page's static markup, then run the one script under `heading`. */
 function runSection(heading, body) {
-  const markup = TEMPLATE.replace(/<script[\s\S]*?<\/script>/g, "").replace(/{%[\s\S]*?%}/g, "");
-  document.body.innerHTML = markup;
+  // DOMParser never runs scripts, so the page's code only runs where we call it below.
+  const page = new DOMParser().parseFromString(TEMPLATE, "text/html");
+  const scripts = [...page.querySelectorAll("script")];
+  scripts.forEach((element) => element.remove());
+  document.body.replaceChildren(...page.body.childNodes);
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => body })));
 
-  const script = [...TEMPLATE.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map((match) => match[1])
+  const script = scripts
+    .map((element) => element.textContent)
     .find((source) => source.includes(`// ${heading}\n`));
   if (!script) throw new Error(`No "${heading}" script in the template`);
   const source = script
