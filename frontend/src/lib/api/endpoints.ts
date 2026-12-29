@@ -31,6 +31,7 @@ import type {
   RelationshipListResponse,
   RelationshipType,
   ScreenshotListResponse,
+  Session,
   TagListResponse,
   TaskListResponse,
   Template,
@@ -263,6 +264,13 @@ export const api = {
       method: "POST",
       body: source ? { source } : {},
     }),
+
+  session: () => request<Session>("/api/auth/session"),
+
+  login: (token: string) =>
+    request<Session>("/api/auth/login", { method: "POST", body: { token } }),
+
+  logout: () => request<MessageResponse>("/api/auth/logout", { method: "POST" }),
 
   githubRepositories: (signal?: AbortSignal) =>
     request<GitHubRepositoryList>("/api/github/repositories", { signal }),

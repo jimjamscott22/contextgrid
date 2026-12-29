@@ -415,3 +415,8 @@ export interface GitHubRepository {
 export interface GitHubRepositoryList {
   repositories: GitHubRepository[];
 }
+
+export interface Session {
+  auth_required: boolean;
+  authenticated: boolean;
+}

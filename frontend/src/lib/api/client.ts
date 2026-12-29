@@ -1,4 +1,5 @@
-import { getApiToken } from "./token";
+/** Fired on window when the API answers 401, so the app can ask for sign-in. */
+export const UNAUTHORIZED_EVENT = "contextgrid:unauthorized";
 
 export class ApiError extends Error {
   status: number;
@@ -45,11 +46,6 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     body = JSON.stringify(opts.body);
   }
 
-  const token = getApiToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
   const res = await fetch(url, {
     method: opts.method ?? "GET",
     headers,
@@ -66,6 +62,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const payload = isJson ? await res.json().catch(() => null) : await res.text();
 
   if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     const detail =
       payload && typeof payload === "object" && "detail" in payload
         ? (payload as { detail: unknown }).detail

@@ -18,7 +18,7 @@ start.bat
 # Linux/Mac
 bash start.sh
 # Direct
-uv run uvicorn api.server:app --host 0.0.0.0 --port 8003
+uv run uvicorn api.server:app --host 127.0.0.1 --port 8003
 ```
 
 ### Frontend (React SPA)
@@ -76,12 +76,13 @@ Copy `.env.example` → `.env`:
 
 | Variable | Purpose | Default |
 |----------|---------|---------|
-| `API_HOST` | Server bind host | `0.0.0.0` |
+| `API_HOST` | Server bind host | `127.0.0.1` |
 | `API_PORT` | Server port | `8003` (code default; check your local `.env` — it may override this) |
 | `USE_API` | Backend mode | `true` |
 | `DB_HOST/PORT/NAME/USER/PASSWORD` | MySQL connection | — |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Connection pool | 5 / 10 |
-| `ALLOWED_ORIGINS` | CORS allowlist (comma-separated) | localhost dev + prod ports |
+| `ALLOWED_ORIGINS` | Browser origins allowed to read (CORS) and write (comma-separated) | localhost and 127.0.0.1, dev + prod ports |
+| `ALLOWED_HOSTS` | Extra hostnames accepted besides localhost and IPs (comma-separated) | unset |
 | `MAX_UPLOAD_BYTES` | Max screenshot upload size | 10 MB |
 | `MAX_README_BYTES` | Max README snapshot size | 1 MB |
 | `SLOW_REQUEST_MS` | Threshold for slow-request WARN logs | 200 |

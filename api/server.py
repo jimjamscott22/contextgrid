@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from typing import Optional, Dict, List, Tuple
 import re
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -25,6 +26,7 @@ from api.models import (
     NoteCreate, NoteResponse, NoteListResponse, NoteStatusUpdate,
     TagCreate, TagResponse, TagListResponse, TagSimple,
     HealthResponse, MessageResponse, TouchResponse,
+    LoginRequest, SessionResponse,
     RelationshipCreate, RelationshipResponse, RelationshipListResponse,
     GraphNode, GraphEdge, GraphDataResponse,
     ActivityDay, ActivityStreakResponse, ActivityHeatmapResponse,
@@ -45,8 +47,12 @@ from api.github import parse_github_url as _parse_github_url
 from api.config import config
 from api.middleware import RequestTimingMiddleware
 from api.auth_middleware import BearerTokenAuthMiddleware
+from api.auth_session import (
+    SESSION_COOKIE, SESSION_SECONDS, create_session, is_correct_token, is_valid_session,
+)
 from api import db
 from src.utils.paths import get_base_dir
+from src.utils.request_guard import RequestGuardMiddleware
 
 
 MAX_PROJECT_LIST_LIMIT = 50
@@ -108,6 +114,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Added last so it is outermost and runs before CORS, auth and routing.
+app.add_middleware(
+    RequestGuardMiddleware,
+    allowed_hosts=config.ALLOWED_HOSTS,
+    allowed_origins=config.ALLOWED_ORIGINS,
+)
+
 
 # =========================
 # Startup and Health Check
@@ -128,6 +141,49 @@ def health_check():
             status_code=503,
             detail=f"Database connection failed: {error}"
         )
+
+
+# =========================
+# Browser Sign-in
+# =========================
+
+@app.get("/api/auth/session", response_model=SessionResponse)
+def get_session(request: Request, response: Response):
+    """Report whether sign-in is needed, and whether this browser has done it."""
+    response.headers["Cache-Control"] = "no-store"
+    if not config.API_TOKEN:
+        return SessionResponse(auth_required=False, authenticated=True)
+    cookie = request.cookies.get(SESSION_COOKIE, "")
+    return SessionResponse(
+        auth_required=True,
+        authenticated=is_valid_session(cookie, config.API_TOKEN, time.time()),
+    )
+
+
+@app.post("/api/auth/login", response_model=SessionResponse)
+def login(body: LoginRequest, request: Request, response: Response):
+    """Exchange API_TOKEN for a session cookie that page scripts cannot read."""
+    if not config.API_TOKEN:
+        return SessionResponse(auth_required=False, authenticated=True)
+    if not is_correct_token(body.token, config.API_TOKEN):
+        raise HTTPException(status_code=401, detail="That token is not correct.")
+    response.set_cookie(
+        SESSION_COOKIE,
+        create_session(config.API_TOKEN, time.time()),
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        samesite="strict",
+        # Browsers drop Secure cookies on plain-HTTP LAN addresses.
+        secure=request.url.scheme == "https",
+    )
+    return SessionResponse(auth_required=True, authenticated=True)
+
+
+@app.post("/api/auth/logout", response_model=MessageResponse)
+def logout(response: Response):
+    """Remove this browser's session cookie."""
+    response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="strict")
+    return MessageResponse(message="Signed out")
 
 
 # =========================

@@ -615,6 +615,21 @@ class GitHubRepositoryList(BaseModel):
 
 
 # =========================
+# Sign-in Models
+# =========================
+
+class LoginRequest(BaseModel):
+    """API token submitted from the sign-in screen."""
+    token: str = Field(..., max_length=1000)
+
+
+class SessionResponse(BaseModel):
+    """Whether the server needs sign-in and whether the browser has a session."""
+    auth_required: bool
+    authenticated: bool
+
+
+# =========================
 # README Snapshot Models
 # =========================
 

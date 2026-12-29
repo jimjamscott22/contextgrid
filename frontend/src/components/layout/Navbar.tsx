@@ -3,6 +3,7 @@ import { NavLink, Link } from "react-router-dom";
 import { Code2, GitBranch, Menu, Palette, Terminal } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { Button } from "@/components/ui/Button";
+import { SignOutButton } from "@/components/auth/SignOutButton";
 import { GitHubDialog } from "./GitHubDialog";
 import { Select } from "@/components/ui/Input";
 import { cn } from "@/lib/cn";
@@ -126,6 +127,7 @@ export function Navbar({ onToggleSidebar }: NavbarProps) {
               </optgroup>
             </Select>
           </label>
+          <SignOutButton />
         </div>
       </div>
       <GitHubDialog open={githubOpen} onOpenChange={setGitHubOpen} triggerRef={githubTrigger} />
