@@ -28,8 +28,8 @@
             <div class="template-card">
                 <div class="template-card-header">
                     <h3>{{ tpl.name }}</h3>
-                    <form method="post" action="/templates/{{ tpl.id }}/delete"
-                          onsubmit="return confirm('Delete template \'{{ tpl.name }}\'?');" style="display:inline;">
+                    <form method="post" action="/templates/{{ tpl.id }}/delete" data-name="{{ tpl.name }}"
+                          onsubmit="return confirm('Delete template \'' + this.dataset.name + '\'?');" style="display:inline;">
                         <button type="submit" class="btn btn-danger btn-compact">Delete</button>
                     </form>
                 </div>
